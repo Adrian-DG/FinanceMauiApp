@@ -2,6 +2,7 @@ namespace FinanceApp;
 
 public static class Routes
 {
+    // Formularios y detalle
     public const string BankEdit = "bankedit";
     public const string AccountEdit = "accountedit";
     public const string CardEdit = "cardedit";
@@ -11,4 +12,19 @@ public static class Routes
     public const string LoanDetail = "loandetail";
     public const string IncomeEdit = "incomeedit";
     public const string ExpenseEdit = "expenseedit";
+    public const string CategoryEdit = "categoryedit";
+    public const string MovementEdit = "movementedit";
+    public const string AccountMovements = "accountmovements";
+    public const string SubscriptionEdit = "subscriptionedit";
+    public const string DebtEdit = "debtedit";
+
+    // Secciones del menú "Más"
+    public const string Banks = "banks";
+    public const string Loans = "loans";
+    public const string Incomes = "incomes";
+    public const string Expenses = "expenses";
+    public const string Categories = "categories";
+    public const string Settings = "settings";
+    public const string Subscriptions = "subscriptions";
+    public const string Debts = "debts";
 }

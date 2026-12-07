@@ -4,34 +4,51 @@
                 xmlns:views="clr-namespace:FinanceApp.Views"
                 xmlns:vm="clr-namespace:FinanceApp.ViewModels"
                 x:Class="FinanceApp.Views.ListPage"
-                x:DataType="vm:ListViewModelBase">
+                x:DataType="vm:ListViewModelBase"
+                Title="{Binding Title}">
 
-    <Grid RowDefinitions="Auto,*,Auto" Padding="16,12" RowSpacing="10">
+    <Grid RowDefinitions="Auto,*,Auto">
 
-        <Label Text="{Binding Summary}" IsVisible="{Binding HasSummary}" Style="{StaticResource Strong}" />
+        <Label Text="{Binding Summary}" IsVisible="{Binding HasSummary}" Style="{StaticResource Strong}"
+               Margin="16,12,16,4" TextColor="{AppThemeBinding Light={StaticResource Navy}, Dark={StaticResource White}}" />
 
         <RefreshView Grid.Row="1" Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsBusy}">
-            <CollectionView ItemsSource="{Binding Items}" SelectionMode="None">
+            <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="12,0">
                 <CollectionView.EmptyView>
-                    <Label Text="{Binding EmptyText}" Style="{StaticResource Muted}" HorizontalTextAlignment="Center" Margin="0,40" />
+                    <Label Text="{Binding EmptyText}" Style="{StaticResource Muted}" HorizontalTextAlignment="Center" Margin="24,48" />
                 </CollectionView.EmptyView>
                 <CollectionView.ItemsLayout>
                     <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
                 </CollectionView.ItemsLayout>
+                <CollectionView.Footer>
+                    <BoxView HeightRequest="8" Color="Transparent" />
+                </CollectionView.Footer>
                 <CollectionView.ItemTemplate>
                     <DataTemplate x:DataType="vm:ListRow">
-                        <Border Style="{StaticResource Card}">
+                        <Border Style="{StaticResource Card}" Margin="{Binding Indent}" Padding="14,12">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ListViewModelBase}}, Path=OpenCommand, x:DataType=vm:ListViewModelBase}"
                                                       CommandParameter="{Binding .}" />
                             </Border.GestureRecognizers>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                <VerticalStackLayout Spacing="2">
+                                <VerticalStackLayout Spacing="3" VerticalOptions="Center">
                                     <Label Text="{Binding Title}" Style="{StaticResource Strong}" />
                                     <Label Text="{Binding Subtitle}" IsVisible="{Binding HasSubtitle}" Style="{StaticResource Muted}" />
+                                    <Border Style="{StaticResource Badge}" IsVisible="{Binding HasBadge}" Margin="0,2,0,0">
+                                        <Label Text="{Binding Badge}" Style="{StaticResource BadgeText}" />
+                                    </Border>
                                 </VerticalStackLayout>
-                                <VerticalStackLayout Grid.Column="1" Spacing="2" HorizontalOptions="End">
-                                    <Label Text="{Binding Right}" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+                                <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                                    <Label Text="{Binding Right}" Style="{StaticResource Strong}" HorizontalTextAlignment="End">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsPositive}" Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Positive}, Dark={StaticResource PositiveDark}}" />
+                                            </DataTrigger>
+                                            <DataTrigger TargetType="Label" Binding="{Binding IsNegative}" Value="True">
+                                                <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
                                     <Label Text="{Binding RightDetail}" IsVisible="{Binding HasRightDetail}" Style="{StaticResource Muted}" HorizontalTextAlignment="End" />
                                 </VerticalStackLayout>
                             </Grid>
@@ -41,6 +58,9 @@
             </CollectionView>
         </RefreshView>
 
-        <Button Grid.Row="2" Text="{Binding AddText}" Command="{Binding AddCommand}" />
+        <Border Grid.Row="2" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="{Binding AddText}" Command="{Binding AddCommand}" MaximumWidthRequest="640" />
+        </Border>
     </Grid>
 </views:BasePage>

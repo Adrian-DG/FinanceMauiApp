@@ -42,6 +42,7 @@ public class Database
             await conn.CreateTableAsync<Income>();
             await conn.CreateTableAsync<RecurringExpense>();
             await conn.CreateTableAsync<Holiday>();
+            await conn.CreateTableAsync<Debt>();
 
             if (await conn.Table<Holiday>().CountAsync() == 0)
             {
@@ -207,6 +208,18 @@ public class Database
             c.Execute("DELETE FROM AccountMovements WHERE AccountId = ?", account.Id);
             c.Execute("UPDATE AccountMovements SET ToAccountId = 0 WHERE ToAccountId = ?", account.Id);
             c.Delete(account);
+        });
+        RaiseChanged();
+    }
+
+    public async Task DeleteDebtAsync(Debt debt)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            c.Execute("UPDATE AccountMovements SET DebtId = 0 WHERE DebtId = ?", debt.Id);
+            c.Execute("DELETE FROM SkippedOccurrences WHERE Kind = ? AND ItemId = ?", (int)RecurringKind.Debt, debt.Id);
+            c.Delete(debt);
         });
         RaiseChanged();
     }

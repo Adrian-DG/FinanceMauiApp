@@ -12,46 +12,58 @@ public class BanksViewModel(Database db) : ListViewModelBase
 
     protected override async Task<IEnumerable<ListRow>> GetRowsAsync()
     {
+        Title = "Bancos";
         var banks = await db.GetAllAsync<Bank>();
         Summary = $"{banks.Count} banco(s)";
         return banks.OrderBy(b => b.Name).Select(b => new ListRow { Id = b.Id, Title = b.Name, Subtitle = b.Notes ?? string.Empty });
     }
 }
 
-public class AccountsViewModel(Database db) : ListViewModelBase
+public class AccountsViewModel(Database db, PlanningService planning) : ListViewModelBase
 {
-    public override string EmptyText => "No hay cuentas de ahorro. Primero registre un banco.";
+    public override string EmptyText => "No hay cuentas. Agregue su primera cuenta de ahorro, corriente o de efectivo.";
     public override string AddText => "+ Nueva cuenta";
     protected override string OpenRoute => Routes.AccountEdit;
     protected override string NewRoute => Routes.AccountEdit;
 
     protected override async Task<IEnumerable<ListRow>> GetRowsAsync()
     {
+        Title = "Cuentas";
         var banks = await db.GetBankNamesAsync();
         var accounts = await db.GetAllAsync<SavingsAccount>();
-        var dop = accounts.Where(a => a.Currency == Currency.DOP).Sum(a => a.Balance);
-        var usd = accounts.Where(a => a.Currency == Currency.USD).Sum(a => a.Balance);
-        Summary = $"Total: {Money.Format(dop, Currency.DOP)}  ·  {Money.Format(usd, Currency.USD)}";
+        var balances = await planning.GetBalancesAsync();
+        var dop = accounts.Where(a => a.Currency == Currency.DOP).Sum(a => balances.GetValueOrDefault(a.Id));
+        var usd = accounts.Where(a => a.Currency == Currency.USD).Sum(a => balances.GetValueOrDefault(a.Id));
+        Summary = usd != 0 || accounts.Any(a => a.Currency == Currency.USD)
+            ? $"Total: {Money.Format(dop, Currency.DOP)}  ·  {Money.Format(usd, Currency.USD)}"
+            : $"Total: {Money.Format(dop, Currency.DOP)}";
 
-        return accounts.OrderBy(a => banks.GetValueOrDefault(a.BankId)).ThenBy(a => a.Name).Select(a => new ListRow
+        return accounts.OrderBy(a => a.Type).ThenBy(a => a.Name).Select(a =>
         {
-            Id = a.Id,
-            Title = a.Name,
-            Subtitle = $"{banks.GetValueOrDefault(a.BankId, "?")}{(string.IsNullOrWhiteSpace(a.AccountNumber) ? "" : " · " + a.AccountNumber)}",
-            Right = Money.Format(a.Balance, a.Currency)
+            var bal = balances.GetValueOrDefault(a.Id);
+            var bank = a.Type == AccountType.Cash ? "" : banks.GetValueOrDefault(a.BankId, "");
+            return new ListRow
+            {
+                Id = a.Id,
+                Title = a.Name,
+                Subtitle = string.Join(" · ", new[] { Options.AccountTypeName(a.Type), bank, a.AccountNumber }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                Right = Money.Format(bal, a.Currency),
+                Tone = bal < 0 ? Tone.Negative : Tone.Neutral
+            };
         });
     }
 }
 
 public class CardsViewModel(Database db, PlanningService planning) : ListViewModelBase
 {
-    public override string EmptyText => "No hay tarjetas de crédito. Primero registre un banco.";
+    public override string EmptyText => "No hay tarjetas de crédito. Primero registre el banco emisor.";
     public override string AddText => "+ Nueva tarjeta";
     protected override string OpenRoute => Routes.CardDetail;
     protected override string NewRoute => Routes.CardEdit;
 
     protected override async Task<IEnumerable<ListRow>> GetRowsAsync()
     {
+        Title = "Tarjetas de crédito";
         var banks = await db.GetBankNamesAsync();
         var cal = await planning.GetCalendarAsync();
         var rows = new List<ListRow>();
@@ -61,14 +73,16 @@ public class CardsViewModel(Database db, PlanningService planning) : ListViewMod
             var st = CardCalculator.Status(card, await db.GetCardTransactionsAsync(card.Id), cal);
             dop += st.Dop.Current;
             usd += st.Usd.Current;
-            var digits = string.IsNullOrWhiteSpace(card.LastFourDigits) ? "" : $" ****{card.LastFourDigits}";
+            var due = st.Dop.PendingFromCutoff > 0 || st.Usd.PendingFromCutoff > 0;
             rows.Add(new ListRow
             {
                 Id = card.Id,
-                Title = card.Name + digits,
-                Subtitle = $"{banks.GetValueOrDefault(card.BankId, "?")}\nPróximo corte: {Money.Date(st.NextCycle.Cutoff)}\nPróximo pago: {Money.Date(st.UpcomingPayment)}",
+                Title = card.ToString(),
+                Subtitle = $"{banks.GetValueOrDefault(card.BankId, "?")}\nCorte: {Money.Date(st.NextCycle.Cutoff)}\nPago: {Money.Date(st.UpcomingPayment)}",
                 Right = Money.Format(st.Dop.Current, Currency.DOP),
-                RightDetail = Money.Format(st.Usd.Current, Currency.USD)
+                RightDetail = Money.Format(st.Usd.Current, Currency.USD),
+                Badge = due && st.LastCycle.PaymentDue >= DateTime.Today ? "Pago pendiente" : string.Empty,
+                Tone = st.Dop.Current > 0 ? Tone.Negative : Tone.Neutral
             });
         }
         Summary = $"Deuda total: {Money.Format(dop, Currency.DOP)}  ·  {Money.Format(usd, Currency.USD)}";
@@ -85,12 +99,13 @@ public class LoansViewModel(Database db, PlanningService planning) : ListViewMod
 
     protected override async Task<IEnumerable<ListRow>> GetRowsAsync()
     {
+        Title = "Préstamos";
         var banks = await db.GetBankNamesAsync();
         var cal = await planning.GetCalendarAsync();
         var rows = new List<ListRow>();
         foreach (var loan in (await db.GetAllAsync<Loan>()).OrderBy(l => l.Name))
         {
-            var schedule = LoanCalculator.Schedule(loan, cal);
+            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan.Id));
             var balance = LoanCalculator.CurrentBalance(schedule, loan);
             var next = schedule.FirstOrDefault(r => !r.IsPaid);
             rows.Add(new ListRow
@@ -98,9 +113,10 @@ public class LoansViewModel(Database db, PlanningService planning) : ListViewMod
                 Id = loan.Id,
                 Title = loan.Name,
                 Subtitle = $"{banks.GetValueOrDefault(loan.BankId, "Sin banco")} · {loan.AnnualRate:0.##}% · {loan.TermMonths} meses\n"
-                         + (next is null ? "Pagado" : $"Próxima cuota: {Money.Date(next.Date)}"),
+                         + (next is null ? "Saldado" : $"Próxima cuota: {Money.Date(next.Date)}"),
                 Right = Money.Format(LoanCalculator.Payment(loan), loan.Currency),
-                RightDetail = "Balance " + Money.Format(balance, loan.Currency)
+                RightDetail = "Balance " + Money.Format(balance, loan.Currency),
+                Badge = next is not null && next.Date < DateTime.Today ? "Cuota vencida" : string.Empty
             });
         }
         Summary = $"{rows.Count} préstamo(s)";
@@ -110,22 +126,39 @@ public class LoansViewModel(Database db, PlanningService planning) : ListViewMod
 
 public abstract class RecurringListViewModel<T>(Database db) : ListViewModelBase where T : RecurringItem, new()
 {
+    protected abstract Tone AmountTone { get; }
+
+    protected virtual bool Include(T item) => true;
+
+    protected virtual string SummaryFor(decimal monthlyDop) => $"Equivalente mensual: {Money.Format(monthlyDop, Currency.DOP)}";
+
     protected override async Task<IEnumerable<ListRow>> GetRowsAsync()
     {
-        var items = await db.GetAllAsync<T>();
-        var monthly = items.Sum(i => Money.ToDop(RecurrenceCalculator.MonthlyEquivalent(i), i.Currency));
-        Summary = $"Equivalente mensual: {Money.Format(monthly, Currency.DOP)}";
+        var items = (await db.GetAllAsync<T>()).Where(Include).ToList();
+        var accounts = (await db.GetAllAsync<SavingsAccount>()).ToDictionary(a => a.Id, a => a.Name);
+        var cards = (await db.GetAllAsync<CreditCard>()).ToDictionary(c => c.Id, c => "💳 " + c);
+        var categories = await db.GetCategoryNamesAsync();
+        var monthly = items.Where(i => i.IsActive).Sum(i => Money.ToDop(RecurrenceCalculator.MonthlyEquivalent(i), i.Currency));
+        Summary = SummaryFor(monthly);
+        string PaidWith(T i) => i is RecurringExpense { CreditCardId: > 0 } e && cards.TryGetValue(e.CreditCardId, out var c)
+            ? c : accounts.GetValueOrDefault(i.AccountId, "⚠ Sin cuenta");
         return items.OrderByDescending(i => i.IsActive).ThenBy(i => i.Name).Select(i => new ListRow
         {
             Id = i.Id,
-            Title = i.Name + (i.IsActive ? "" : " (inactivo)"),
-            Subtitle = Describe(i),
+            Title = i.Name,
+            Subtitle = string.Join("\n", new[]
+            {
+                Describe(i),
+                string.Join(" · ", new[] { PaidWith(i), categories.GetValueOrDefault(i.CategoryId) }.Where(x => !string.IsNullOrEmpty(x)))
+            }),
             Right = Money.Format(i.Amount, i.Currency),
-            RightDetail = Options.FrequencyName(i.Frequency)
+            RightDetail = Options.FrequencyName(i.Frequency),
+            Badge = !i.IsActive ? "Inactivo" : i.AutoConfirm ? "Automático" : string.Empty,
+            Tone = i.IsActive ? AmountTone : Tone.Neutral
         });
     }
 
-    protected virtual string Describe(T i) => i.Frequency switch
+    private static string Describe(T i) => i.Frequency switch
     {
         Frequency.Once => $"El {Money.ShortDate(i.StartDate)}",
         Frequency.Monthly => $"Día {i.Day1} de cada mes",
@@ -137,19 +170,121 @@ public abstract class RecurringListViewModel<T>(Database db) : ListViewModelBase
 
 public class IncomesViewModel(Database db) : RecurringListViewModel<Income>(db)
 {
-    public override string EmptyText => "No hay ingresos registrados.";
+    public override string EmptyText => "No hay ingresos recurrentes (salario, alquileres cobrados, etc.).";
     public override string AddText => "+ Nuevo ingreso";
     protected override string OpenRoute => Routes.IncomeEdit;
     protected override string NewRoute => Routes.IncomeEdit;
+    protected override Tone AmountTone => Tone.Positive;
+
+    public override Task LoadAsync()
+    {
+        Title = "Ingresos recurrentes";
+        return base.LoadAsync();
+    }
 }
 
 public class ExpensesViewModel(Database db) : RecurringListViewModel<RecurringExpense>(db)
 {
-    public override string EmptyText => "No hay gastos recurrentes registrados.";
+    public override string EmptyText => "No hay gastos recurrentes (luz, internet, alquiler, etc.).";
     public override string AddText => "+ Nuevo gasto";
     protected override string OpenRoute => Routes.ExpenseEdit;
     protected override string NewRoute => Routes.ExpenseEdit;
+    protected override Tone AmountTone => Tone.Negative;
+    protected override bool Include(RecurringExpense item) => !item.IsSubscription;
 
-    protected override string Describe(RecurringExpense i) =>
-        (string.IsNullOrWhiteSpace(i.Category) ? "" : i.Category + " · ") + base.Describe(i);
+    public override Task LoadAsync()
+    {
+        Title = "Gastos recurrentes";
+        return base.LoadAsync();
+    }
+}
+
+public class SubscriptionsViewModel(Database db) : RecurringListViewModel<RecurringExpense>(db)
+{
+    public override string EmptyText => "No hay suscripciones. Agregue Netflix, Spotify, iCloud, el gimnasio, etc.";
+    public override string AddText => "+ Nueva suscripción";
+    protected override string OpenRoute => Routes.SubscriptionEdit;
+    protected override string NewRoute => Routes.SubscriptionEdit;
+    protected override Tone AmountTone => Tone.Negative;
+    protected override bool Include(RecurringExpense item) => item.IsSubscription;
+
+    protected override string SummaryFor(decimal monthlyDop) =>
+        $"{Money.Format(monthlyDop, Currency.DOP)} al mes · {Money.Format(monthlyDop * 12, Currency.DOP)} al año";
+
+    public override Task LoadAsync()
+    {
+        Title = "Suscripciones";
+        return base.LoadAsync();
+    }
+}
+
+public class DebtsViewModel(Database db) : ListViewModelBase
+{
+    public override string EmptyText => "No hay deudas. Registre lo que debe a alguien o lo que le deben a usted.";
+    public override string AddText => "+ Nueva deuda";
+    protected override string OpenRoute => Routes.DebtEdit;
+    protected override string NewRoute => Routes.DebtEdit;
+
+    protected override async Task<IEnumerable<ListRow>> GetRowsAsync()
+    {
+        Title = "Deudas";
+        var debts = await db.GetAllAsync<Debt>();
+        var paid = PlanningService.DebtPaidAmounts(await db.GetAllAsync<AccountMovement>(), debts);
+        decimal owe = 0, owed = 0;
+        var rows = new List<ListRow>();
+        foreach (var d in debts)
+        {
+            var balance = Math.Max(0, d.Amount - paid.GetValueOrDefault(d.Id));
+            var dop = Money.ToDop(balance, d.Currency);
+            if (d.Direction == DebtDirection.IOwe) owe += dop; else owed += dop;
+            var plan = d.InstallmentAmount > 0
+                ? $"Cuota {Money.Format(d.InstallmentAmount, d.Currency)} el día {d.PaymentDay}"
+                : d.DueDate is { } due ? $"Vence el {Money.ShortDate(due)}" : "Sin fecha";
+            rows.Add(new ListRow
+            {
+                Id = d.Id,
+                Title = (d.Direction == DebtDirection.IOwe ? "Debo a " : "Me debe ") + d.Name,
+                Subtitle = string.Join("\n", new[] { d.Notes, plan }.Where(x => !string.IsNullOrWhiteSpace(x))),
+                Right = Money.Format(balance, d.Currency),
+                RightDetail = $"de {Money.Format(d.Amount, d.Currency)}",
+                Badge = balance <= 0 ? "Saldada" : d.DueDate is { } dd && dd < DateTime.Today ? "Vencida" : string.Empty,
+                Tone = balance <= 0 ? Tone.Neutral : d.Direction == DebtDirection.IOwe ? Tone.Negative : Tone.Positive
+            });
+        }
+        Summary = $"Debo: {Money.Format(owe, Currency.DOP)} · Me deben: {Money.Format(owed, Currency.DOP)}";
+        return rows.OrderBy(r => r.Badge == "Saldada").ThenBy(r => r.Title);
+    }
+}
+
+public class CategoriesViewModel(Database db) : ListViewModelBase
+{
+    public override string EmptyText => "No hay categorías.";
+    public override string AddText => "+ Nueva categoría";
+    protected override string OpenRoute => Routes.CategoryEdit;
+    protected override string NewRoute => Routes.CategoryEdit;
+
+    protected override async Task<IEnumerable<ListRow>> GetRowsAsync()
+    {
+        Title = "Categorías";
+        var all = await db.GetAllAsync<Category>();
+        var rows = new List<ListRow>();
+        foreach (var kind in new[] { CategoryKind.Expense, CategoryKind.Income })
+        {
+            foreach (var parent in all.Where(c => c.ParentId == 0 && c.Kind == kind).OrderBy(c => c.Name))
+            {
+                var children = all.Where(c => c.ParentId == parent.Id).OrderBy(c => c.Name).ToList();
+                rows.Add(new ListRow
+                {
+                    Id = parent.Id,
+                    Title = parent.Name,
+                    Subtitle = children.Count == 0 ? "" : $"{children.Count} subcategoría(s)",
+                    Badge = kind == CategoryKind.Income ? "Ingreso" : "Gasto",
+                    Tone = kind == CategoryKind.Income ? Tone.Positive : Tone.Negative
+                });
+                rows.AddRange(children.Select(c => new ListRow { Id = c.Id, Title = c.Name, IsChild = true }));
+            }
+        }
+        Summary = "Toque una categoría para editarla. Las subcategorías aparecen debajo de su categoría.";
+        return rows;
+    }
 }

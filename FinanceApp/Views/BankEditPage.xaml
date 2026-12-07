@@ -7,15 +7,26 @@
                 x:Class="FinanceApp.Views.BankEditPage"
                 x:DataType="vm:BankEditViewModel"
                 Title="{Binding Title}">
-    <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="4" MaximumWidthRequest="720">
-            <Label Text="Nombre del banco" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding Name}" Placeholder="Ej. Banco Popular" />
-            <Label Text="Notas" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding Notes}" />
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Nombre del banco" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding Name}" Placeholder="Ej. Banco Popular" />
+                    <Label Text="Notas" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding Notes}" />
+                    </VerticalStackLayout>
+                </Border>
 
-            <Button Text="Guardar" Command="{Binding SaveCommand}" Margin="0,16,0,0" />
-            <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" Margin="0,8,0,0" />
-        </VerticalStackLayout>
-    </ScrollView>
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Barra inferior fija -->
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
 </views:BasePage>

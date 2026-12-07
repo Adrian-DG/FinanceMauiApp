@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.MorePage"
+                x:DataType="vm:MoreViewModel"
+                Title="Más">
+    <ScrollView>
+        <VerticalStackLayout Padding="16,12" Spacing="8" MaximumWidthRequest="640" BindableLayout.ItemsSource="{Binding Entries}">
+            <BindableLayout.ItemTemplate>
+                <DataTemplate x:DataType="vm:MenuEntry">
+                    <Border Style="{StaticResource Card}" Padding="14,12">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MoreViewModel}}, Path=NavigateCommand, x:DataType=vm:MoreViewModel}"
+                                                  CommandParameter="{Binding .}" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="12">
+                            <Border WidthRequest="44" HeightRequest="44" StrokeThickness="0" StrokeShape="RoundRectangle 12"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource BorderDark}}">
+                                <Label Text="{Binding Icon}" FontSize="22" HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                <Label Text="{Binding Title}" Style="{StaticResource Strong}" />
+                                <Label Text="{Binding Subtitle}" Style="{StaticResource Muted}" />
+                            </VerticalStackLayout>
+                            <Label Grid.Column="2" Text="›" FontSize="24" Style="{StaticResource Muted}" VerticalOptions="Center" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </BindableLayout.ItemTemplate>
+        </VerticalStackLayout>
+    </ScrollView>
+</views:BasePage>

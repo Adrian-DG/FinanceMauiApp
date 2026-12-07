@@ -7,36 +7,95 @@
                 x:Class="FinanceApp.Views.RecurringEditPage"
                 x:DataType="vm:RecurringFormViewModel"
                 Title="{Binding Title}">
-    <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="4" MaximumWidthRequest="720">
-            <Label Text="Descripción" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding Name}" />
-            <Label Text="Categoría" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCategory}" />
-            <Entry Text="{Binding Category}" Placeholder="Ej. Servicios, Comida, Transporte" IsVisible="{Binding ShowCategory}" />
-            <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
-            <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
-            <Label Text="Monto" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding Amount}" Keyboard="Numeric" />
-            <Label Text="Frecuencia" Style="{StaticResource FieldLabel}" />
-            <Picker Title="Frecuencia" ItemsSource="{Binding Frequencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedFrequency}" />
-            <Label Text="{Binding StartDateLabel}" Style="{StaticResource FieldLabel}" />
-            <DatePicker Date="{Binding StartDate}" Format="dd/MM/yyyy" />
-            <Label Text="Día del mes" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay1}" />
-            <Entry Text="{Binding Day1}" Keyboard="Numeric" IsVisible="{Binding ShowDay1}" />
-            <Label Text="Segundo día del mes" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay2}" />
-            <Entry Text="{Binding Day2}" Keyboard="Numeric" IsVisible="{Binding ShowDay2}" />
-            <HorizontalStackLayout Spacing="8" Margin="0,8,0,0">
-                <CheckBox IsChecked="{Binding HasEndDate}" VerticalOptions="Center" />
-                <Label Text="Tiene fecha de finalización" VerticalOptions="Center" />
-            </HorizontalStackLayout>
-            <DatePicker Date="{Binding EndDate}" Format="dd/MM/yyyy" IsVisible="{Binding HasEndDate}" />
-            <HorizontalStackLayout Spacing="8">
-                <CheckBox IsChecked="{Binding IsActive}" VerticalOptions="Center" />
-                <Label Text="Activo" VerticalOptions="Center" />
-            </HorizontalStackLayout>
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <!-- Plantillas rápidas (suscripciones) -->
+                <Label Text="Elija un servicio o escriba el nombre" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowPresets}" />
+                <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Presets}" IsVisible="{Binding ShowPresets}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ChipOption">
+                            <Button Text="{Binding Name}" Style="{StaticResource Chip}" Margin="0,0,6,6"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:RecurringFormViewModel}}, Path=SelectPresetCommand, x:DataType=vm:RecurringFormViewModel}"
+                                    CommandParameter="{Binding .}">
+                                <Button.Triggers>
+                                    <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                        <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                        <Setter Property="TextColor" Value="White" />
+                                    </DataTrigger>
+                                </Button.Triggers>
+                            </Button>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </FlexLayout>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Descripción" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding Name}" Placeholder="Ej. Salario, Luz, Netflix" />
+                    <Label Text="Monto" Style="{StaticResource FieldLabel}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Entry Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0" IsVisible="{Binding CanPayWithCard}">
+                        <Label Text="Se carga a una tarjeta de crédito" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding PayWithCard}" />
+                    </Grid>
+                    <Label Text="Tarjeta" Style="{StaticResource FieldLabel}" IsVisible="{Binding PayWithCard}" />
+                    <Picker Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" IsVisible="{Binding PayWithCard}" />
+                    <Label Text="Moneda del cargo" Style="{StaticResource FieldLabel}" IsVisible="{Binding PayWithCard}" />
+                    <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCardCurrency}" IsVisible="{Binding PayWithCard}" />
+                    <Label Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}" IsVisible="{Binding PayWithAccount}" />
+                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" IsVisible="{Binding PayWithAccount}" />
+                    <Label Text="Categoría" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Categoría" ItemsSource="{Binding Categories.Parents}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedParent}" />
+                    <Label Text="Subcategoría" Style="{StaticResource FieldLabel}" IsVisible="{Binding Categories.HasChildren}" />
+                    <Picker Title="Subcategoría" ItemsSource="{Binding Categories.Children}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedChild}" IsVisible="{Binding Categories.HasChildren}" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="¿Cuándo ocurre?" Style="{StaticResource Strong}" />
+                    <Label Text="Frecuencia" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Frecuencia" ItemsSource="{Binding Frequencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedFrequency}" />
+                    <Label Text="{Binding StartDateLabel}" Style="{StaticResource FieldLabel}" />
+                    <DatePicker Date="{Binding StartDate}" Format="dd/MM/yyyy" />
+                    <Label Text="Día del mes" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay1}" />
+                    <Entry Text="{Binding Day1}" Keyboard="Numeric" IsVisible="{Binding ShowDay1}" />
+                    <Label Text="Segundo día del mes" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay2}" />
+                    <Entry Text="{Binding Day2}" Keyboard="Numeric" IsVisible="{Binding ShowDay2}" />
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                        <Label Text="Tiene fecha de finalización" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding HasEndDate}" />
+                    </Grid>
+                    <Label Text="Fecha final" Style="{StaticResource FieldLabel}" IsVisible="{Binding HasEndDate}" />
+                    <DatePicker Date="{Binding EndDate}" Format="dd/MM/yyyy" IsVisible="{Binding HasEndDate}" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Opciones" Style="{StaticResource Strong}" />
+                    <Label Text="Recordatorio" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Recordatorio" ItemsSource="{Binding Reminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedReminder}" />
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                        <Label Text="{Binding AutoConfirmText}" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding AutoConfirm}" />
+                    </Grid>
+                    <Label Text="Útil para débitos y cargos automáticos: no tendrá que confirmarlo cada vez." Style="{StaticResource Muted}" Margin="2,0,0,0" />
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                        <Label Text="Activo" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding IsActive}" />
+                    </Grid>
+                    </VerticalStackLayout>
+                </Border>
 
-            <Button Text="Guardar" Command="{Binding SaveCommand}" Margin="0,16,0,0" />
-            <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" Margin="0,8,0,0" />
-        </VerticalStackLayout>
-    </ScrollView>
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Barra inferior fija -->
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
 </views:BasePage>

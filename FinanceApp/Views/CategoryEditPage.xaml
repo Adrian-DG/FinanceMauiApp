@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.CategoryEditPage"
+                x:DataType="vm:CategoryEditViewModel"
+                Title="{Binding Title}">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Nombre" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding Name}" Placeholder="Ej. Carro, Gasolina" />
+                    <Label Text="Tipo" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Tipo" ItemsSource="{Binding Kinds}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedKind}" />
+                    <Label Text="Categoría padre (para crear una subcategoría)" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Categoría padre" ItemsSource="{Binding Parents}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding SelectedParent}" />
+                    <Label Text="Ejemplo: Carro (principal) → Gasolina, Mantenimiento (subcategorías)." Style="{StaticResource Muted}" Margin="2,6,0,0" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Barra inferior fija -->
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
+</views:BasePage>

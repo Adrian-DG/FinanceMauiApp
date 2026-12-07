@@ -7,35 +7,68 @@
                 x:Class="FinanceApp.Views.CardEditPage"
                 x:DataType="vm:CardEditViewModel"
                 Title="{Binding Title}">
-    <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="4" MaximumWidthRequest="720">
-            <Label Text="Banco" Style="{StaticResource FieldLabel}" />
-            <Picker Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" />
-            <Label Text="Nombre de la tarjeta" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding Name}" Placeholder="Ej. Visa Gold" />
-            <Label Text="Últimos 4 dígitos (opcional)" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding LastFourDigits}" Keyboard="Numeric" />
-            <Label Text="Fechas" Style="{StaticResource SectionTitle}" />
-            <Label Text="Día de corte (1-31)" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding CutoffDay}" Keyboard="Numeric" />
-            <Label Text="Si el corte cae en fin de semana o feriado" Style="{StaticResource FieldLabel}" />
-            <Picker Title="Ajuste del corte" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding CutoffAdjustment}" />
-            <Label Text="Días para pagar después del corte" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding PaymentDueDays}" Keyboard="Numeric" />
-            <Label Text="Si la fecha de pago cae en fin de semana o feriado" Style="{StaticResource FieldLabel}" />
-            <Picker Title="Ajuste del pago" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding PaymentAdjustment}" />
-            <Button Text="Calcular fechas" Command="{Binding UpdatePreviewCommand}" Style="{StaticResource SecondaryButton}" Margin="0,8,0,0" />
-            <Border Style="{StaticResource Card}" Margin="0,6,0,0">
-                <Label Text="{Binding Preview}" />
-            </Border>
-            <Label Text="Límites de crédito" Style="{StaticResource SectionTitle}" />
-            <Label Text="Límite en pesos (RD$)" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding LimitDop}" Keyboard="Numeric" />
-            <Label Text="Límite en dólares (US$)" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding LimitUsd}" Keyboard="Numeric" />
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Tarjeta" Style="{StaticResource Strong}" />
+                    <Label Text="Banco" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" />
+                    <Label Text="Nombre" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding Name}" Placeholder="Ej. Visa Gold" />
+                    <Label Text="Últimos 4 dígitos (opcional)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding LastFourDigits}" Keyboard="Numeric" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Fechas de corte y pago" Style="{StaticResource Strong}" />
+                    <Label Text="Día de corte (1-31)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding CutoffDay}" Keyboard="Numeric" />
+                    <Label Text="Si el corte cae en fin de semana o feriado" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Ajuste del corte" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding CutoffAdjustment}" />
+                    <Label Text="Días para pagar después del corte" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding PaymentDueDays}" Keyboard="Numeric" />
+                    <Label Text="Si el pago cae en fin de semana o feriado" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Ajuste del pago" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding PaymentAdjustment}" />
+                    <Label Text="Recordatorio" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Recordatorio" ItemsSource="{Binding Reminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedReminder}" />
+                    <Button Text="Calcular fechas" Command="{Binding UpdatePreviewCommand}" Style="{StaticResource SecondaryButton}" Margin="0,10,0,0" />
+                    <Label Text="{Binding Preview}" Margin="2,8,0,0" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}" IsVisible="{Binding IsNew}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Saldo actual (si ya tiene deuda)" Style="{StaticResource Strong}" />
+                        <Label Text="Deje en blanco si la tarjeta está en cero." Style="{StaticResource Muted}" />
+                        <Label Text="Saldo en pesos (RD$)" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding OpeningDop}" Keyboard="Numeric" Placeholder="0.00" />
+                        <Label Text="Saldo en dólares (US$)" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding OpeningUsd}" Keyboard="Numeric" Placeholder="0.00" />
+                        <Label Text="¿Esa deuda ya está en el corte?" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="¿Ya está en el corte?" ItemsSource="{Binding OpeningModes}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedOpeningMode}" />
+                        <Label Text="{Binding OpeningPreview}" Style="{StaticResource Muted}" Margin="2,6,0,0" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Límites de crédito" Style="{StaticResource Strong}" />
+                    <Label Text="Límite en pesos (RD$)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding LimitDop}" Keyboard="Numeric" />
+                    <Label Text="Límite en dólares (US$)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding LimitUsd}" Keyboard="Numeric" />
+                    </VerticalStackLayout>
+                </Border>
 
-            <Button Text="Guardar" Command="{Binding SaveCommand}" Margin="0,16,0,0" />
-            <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" Margin="0,8,0,0" />
-        </VerticalStackLayout>
-    </ScrollView>
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Barra inferior fija -->
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
 </views:BasePage>

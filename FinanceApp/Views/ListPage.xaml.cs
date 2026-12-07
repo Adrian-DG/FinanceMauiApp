@@ -18,3 +18,6 @@ public class CardsPage(CardsViewModel vm) : ListPage(vm);
 public class LoansPage(LoansViewModel vm) : ListPage(vm);
 public class IncomesPage(IncomesViewModel vm) : ListPage(vm);
 public class ExpensesPage(ExpensesViewModel vm) : ListPage(vm);
+public class CategoriesPage(CategoriesViewModel vm) : ListPage(vm);
+public class SubscriptionsPage(SubscriptionsViewModel vm) : ListPage(vm);
+public class DebtsPage(DebtsViewModel vm) : ListPage(vm);

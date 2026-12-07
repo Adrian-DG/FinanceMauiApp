@@ -80,6 +80,13 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
     private Task AddTransaction() => GoToAsync($"{Routes.TransactionEdit}?cardId={_id}");
 
     [RelayCommand]
+    private Task PayFromAccount() => GoToAsync(Routes.MovementEdit, new Dictionary<string, object>
+    {
+        ["type"] = (int)MovementType.CardPayment,
+        ["cardId"] = _id
+    });
+
+    [RelayCommand]
     private Task OpenTransaction(TransactionRow? row) =>
         row is null ? Task.CompletedTask : GoToAsync($"{Routes.TransactionEdit}?id={row.Id}&cardId={_id}");
 }
@@ -107,6 +114,7 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
     [ObservableProperty] public partial string Balance { get; set; } = string.Empty;
     [ObservableProperty] public partial string NextPayment { get; set; } = string.Empty;
     [ObservableProperty] public partial string Totals { get; set; } = string.Empty;
+    [ObservableProperty] public partial string PaidFrom { get; set; } = string.Empty;
 
     public void ApplyQueryAttributes(IDictionary<string, object> query) =>
         _id = query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
@@ -116,7 +124,7 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
         var loan = await db.GetAsync<Loan>(_id);
         if (loan is null) return;
         var bank = loan.BankId == 0 ? null : await db.GetAsync<Bank>(loan.BankId);
-        var schedule = LoanCalculator.Schedule(loan, await planning.GetCalendarAsync());
+        var schedule = LoanCalculator.Schedule(loan, await planning.GetCalendarAsync(), await planning.GetLoanPaidPredicateAsync(loan.Id));
         var c = loan.Currency;
 
         Title = loan.Name;
@@ -126,6 +134,8 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
         Balance = Money.Format(LoanCalculator.CurrentBalance(schedule, loan), c);
         var next = schedule.FirstOrDefault(r => !r.IsPaid);
         NextPayment = next is null ? "Préstamo saldado" : $"{Money.Date(next.Date)} (cuota {next.Number} de {schedule.Count})";
+        var account = await db.GetAsync<SavingsAccount>(loan.AccountId);
+        PaidFrom = account is null ? "Sin cuenta de pago asignada" : $"Se paga desde: {account.Name}";
         var totalInterest = schedule.Sum(r => r.Interest);
         Totals = $"Total intereses: {Money.Format(totalInterest, c)} · Total a pagar: {Money.Format(schedule.Sum(r => r.Payment), c)}";
 
@@ -138,192 +148,3 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
     private Task Edit() => GoToAsync($"{Routes.LoanEdit}?id={_id}");
 }
 
-public partial class DashboardViewModel(PlanningService planning) : BaseViewModel
-{
-    public ObservableCollection<PlannedMovement> Movements { get; } = [];
-
-    [ObservableProperty] public partial DateTime FromDate { get; set; } = new(DateTime.Today.Year, DateTime.Today.Month, 1);
-    [ObservableProperty] public partial DateTime ToDate { get; set; } = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
-    [ObservableProperty] public partial bool IncludeSavings { get; set; } = true;
-
-    [ObservableProperty] public partial string AvailableTotal { get; set; } = string.Empty;
-    [ObservableProperty] public partial bool IsNegative { get; set; }
-    [ObservableProperty] public partial string RateText { get; set; } = string.Empty;
-
-    [ObservableProperty] public partial string DopSavings { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DopIncomes { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DopExpenses { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DopLoans { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DopCards { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DopAvailable { get; set; } = string.Empty;
-    [ObservableProperty] public partial string UsdSavings { get; set; } = string.Empty;
-    [ObservableProperty] public partial string UsdIncomes { get; set; } = string.Empty;
-    [ObservableProperty] public partial string UsdExpenses { get; set; } = string.Empty;
-    [ObservableProperty] public partial string UsdLoans { get; set; } = string.Empty;
-    [ObservableProperty] public partial string UsdCards { get; set; } = string.Empty;
-    [ObservableProperty] public partial string UsdAvailable { get; set; } = string.Empty;
-
-    [ObservableProperty] public partial string Debts { get; set; } = string.Empty;
-    [ObservableProperty] public partial string MonthlyFlow { get; set; } = string.Empty;
-
-    private PlanResult? _last;
-
-    partial void OnIncludeSavingsChanged(bool value) => ShowTotals();
-
-    public override Task LoadAsync() => Calculate();
-
-    [RelayCommand]
-    private async Task Calculate()
-    {
-        if (IsBusy) return;
-        if (ToDate < FromDate)
-        {
-            await AlertAsync("La fecha final es anterior a la inicial.");
-            return;
-        }
-        IsBusy = true;
-        try
-        {
-            _last = await planning.BuildAsync(FromDate, ToDate);
-            Movements.Clear();
-            foreach (var m in _last.Movements)
-                Movements.Add(m);
-            ShowTotals();
-        }
-        catch (Exception ex)
-        {
-            await AlertAsync(ex.Message, "Error");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand]
-    private Task ThisMonth()
-    {
-        FromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        ToDate = FromDate.AddMonths(1).AddDays(-1);
-        return Calculate();
-    }
-
-    [RelayCommand]
-    private Task NextMonth()
-    {
-        FromDate = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1);
-        ToDate = FromDate.AddMonths(1).AddDays(-1);
-        return Calculate();
-    }
-
-    [RelayCommand]
-    private Task FromToday()
-    {
-        FromDate = DateTime.Today;
-        ToDate = DateTime.Today.AddDays(30);
-        return Calculate();
-    }
-
-    private void ShowTotals()
-    {
-        if (_last is null) return;
-        var d = _last.Dop;
-        var u = _last.Usd;
-        string F(decimal v, Currency c) => Money.Format(v, c);
-
-        DopSavings = F(d.Savings, Currency.DOP);
-        DopIncomes = F(d.Incomes, Currency.DOP);
-        DopExpenses = F(d.Expenses, Currency.DOP);
-        DopLoans = F(d.Loans, Currency.DOP);
-        DopCards = F(d.Cards, Currency.DOP);
-        DopAvailable = F(d.Available(IncludeSavings), Currency.DOP);
-        UsdSavings = F(u.Savings, Currency.USD);
-        UsdIncomes = F(u.Incomes, Currency.USD);
-        UsdExpenses = F(u.Expenses, Currency.USD);
-        UsdLoans = F(u.Loans, Currency.USD);
-        UsdCards = F(u.Cards, Currency.USD);
-        UsdAvailable = F(u.Available(IncludeSavings), Currency.USD);
-
-        var total = d.Available(IncludeSavings) + Money.ToDop(u.Available(IncludeSavings), Currency.USD);
-        AvailableTotal = F(total, Currency.DOP);
-        IsNegative = total < 0;
-        RateText = $"Consolidado en pesos · tasa US$1 = {F(Money.UsdRate, Currency.DOP)}";
-
-        Debts = $"Tarjetas: {F(_last.TotalCardDebtDop, Currency.DOP)} + {F(_last.TotalCardDebtUsd, Currency.USD)}\n"
-              + $"Préstamos: {F(_last.TotalLoanBalanceDop, Currency.DOP)} + {F(_last.TotalLoanBalanceUsd, Currency.USD)}";
-        MonthlyFlow = $"Ingresos ≈ {F(_last.MonthlyIncomeDop, Currency.DOP)} / mes · Gastos recurrentes ≈ {F(_last.MonthlyExpenseDop, Currency.DOP)} / mes";
-    }
-}
-
-public partial class SettingsViewModel(Database db) : BaseViewModel
-{
-    public ObservableCollection<Holiday> Holidays { get; } = [];
-
-    [ObservableProperty] public partial string UsdRate { get; set; } = string.Empty;
-    [ObservableProperty] public partial DateTime NewHolidayDate { get; set; } = DateTime.Today;
-    [ObservableProperty] public partial string NewHolidayName { get; set; } = string.Empty;
-    [ObservableProperty] public partial string Year { get; set; } = DateTime.Today.Year.ToString();
-    [ObservableProperty] public partial bool ShowPast { get; set; }
-
-    public string DatabasePath => Database.DatabasePath;
-
-    partial void OnShowPastChanged(bool value) => _ = LoadAsync();
-
-    public override async Task LoadAsync()
-    {
-        UsdRate = Parse.Text(Money.UsdRate);
-        var from = ShowPast ? DateTime.MinValue : DateTime.Today;
-        var list = (await db.GetAllAsync<Holiday>()).Where(h => h.Date >= from).OrderBy(h => h.Date);
-        Holidays.Clear();
-        foreach (var h in list)
-            Holidays.Add(h);
-    }
-
-    [RelayCommand]
-    private async Task SaveRate()
-    {
-        if (!Parse.TryDecimal(UsdRate, out var r) || r <= 0)
-        {
-            await AlertAsync("Indique una tasa válida.");
-            return;
-        }
-        Money.UsdRate = r;
-        await AlertAsync("Tasa guardada.");
-    }
-
-    [RelayCommand]
-    private async Task AddHoliday()
-    {
-        if (string.IsNullOrWhiteSpace(NewHolidayName))
-        {
-            await AlertAsync("Indique el nombre del feriado.");
-            return;
-        }
-        await db.SaveAsync(new Holiday { Date = NewHolidayDate.Date, Name = NewHolidayName.Trim() });
-        NewHolidayName = string.Empty;
-        await LoadAsync();
-    }
-
-    [RelayCommand]
-    private async Task DeleteHoliday(Holiday? h)
-    {
-        if (h is null) return;
-        if (!await ConfirmAsync($"¿Eliminar \"{h.Name}\" ({Money.ShortDate(h.Date)})?")) return;
-        await db.DeleteAsync(h);
-        await LoadAsync();
-    }
-
-    [RelayCommand]
-    private async Task LoadDefaults()
-    {
-        var y = Parse.Int(Year);
-        if (y is < 2000 or > 2100)
-        {
-            await AlertAsync("Indique un año válido.");
-            return;
-        }
-        var added = await db.AddDefaultHolidaysAsync(y);
-        await AlertAsync($"Se agregaron {added} feriado(s) de {y}. Verifique las fechas con el calendario oficial.");
-        await LoadAsync();
-    }
-}

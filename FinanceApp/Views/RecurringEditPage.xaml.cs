@@ -13,3 +13,4 @@ public partial class RecurringEditPage : BasePage
 
 public class IncomeEditPage(IncomeEditViewModel vm) : RecurringEditPage(vm);
 public class ExpenseEditPage(ExpenseEditViewModel vm) : RecurringEditPage(vm);
+public class SubscriptionEditPage(SubscriptionEditViewModel vm) : RecurringEditPage(vm);

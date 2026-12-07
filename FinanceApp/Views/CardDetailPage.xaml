@@ -53,10 +53,11 @@
                     </Grid>
                 </Border>
 
-                <Grid ColumnDefinitions="*,Auto">
-                    <Label Text="Movimientos" Style="{StaticResource SectionTitle}" VerticalOptions="Center" />
-                    <Button Grid.Column="1" Text="+ Movimiento" Command="{Binding AddTransactionCommand}" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Text="+ Consumo" Command="{Binding AddTransactionCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Grid.Column="1" Text="Pagar desde cuenta" Command="{Binding PayFromAccountCommand}" />
                 </Grid>
+                <Label Text="Movimientos de la tarjeta" Style="{StaticResource SectionTitle}" />
             </VerticalStackLayout>
         </CollectionView.Header>
 
@@ -66,7 +67,7 @@
 
         <CollectionView.ItemTemplate>
             <DataTemplate x:DataType="vm:TransactionRow">
-                <Grid Padding="16,8" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <Grid Padding="16,10" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                     <Grid.GestureRecognizers>
                         <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CardDetailViewModel}}, Path=OpenTransactionCommand, x:DataType=vm:CardDetailViewModel}"
                                               CommandParameter="{Binding .}" />

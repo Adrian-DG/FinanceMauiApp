@@ -2,6 +2,9 @@
 using FinanceApp.ViewModels;
 using FinanceApp.Views;
 using Microsoft.Extensions.Logging;
+#if ANDROID || IOS
+using Plugin.LocalNotification;
+#endif
 
 namespace FinanceApp;
 
@@ -9,9 +12,13 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+        CrashLog.Register();
         var builder = MauiApp.CreateBuilder();
         builder
             .UseMauiApp<App>()
+#if ANDROID || IOS
+            .UseLocalNotification()
+#endif
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
@@ -21,18 +28,26 @@ public static class MauiProgram
         // Servicios
         builder.Services.AddSingleton<Database>();
         builder.Services.AddSingleton<PlanningService>();
+        builder.Services.AddSingleton<ReminderService>();
 
-        // Páginas principales (Shell) y sus ViewModels
+        // Pestañas
         builder.Services.AddTransient<DashboardViewModel>().AddTransient<DashboardPage>();
-        builder.Services.AddTransient<BanksViewModel>().AddTransient<BanksPage>();
+        builder.Services.AddTransient<MovementsViewModel>().AddTransient<MovementsPage>();
         builder.Services.AddTransient<AccountsViewModel>().AddTransient<AccountsPage>();
         builder.Services.AddTransient<CardsViewModel>().AddTransient<CardsPage>();
+        builder.Services.AddTransient<MoreViewModel>().AddTransient<MorePage>();
+
+        // Secciones del menú "Más"
+        builder.Services.AddTransient<BanksViewModel>().AddTransient<BanksPage>();
         builder.Services.AddTransient<LoansViewModel>().AddTransient<LoansPage>();
         builder.Services.AddTransient<IncomesViewModel>().AddTransient<IncomesPage>();
         builder.Services.AddTransient<ExpensesViewModel>().AddTransient<ExpensesPage>();
+        builder.Services.AddTransient<CategoriesViewModel>().AddTransient<CategoriesPage>();
         builder.Services.AddTransient<SettingsViewModel>().AddTransient<SettingsPage>();
+        builder.Services.AddTransient<SubscriptionsViewModel>().AddTransient<SubscriptionsPage>();
+        builder.Services.AddTransient<DebtsViewModel>().AddTransient<DebtsPage>();
 
-        // Páginas de detalle / edición
+        // Formularios y detalle
         builder.Services.AddTransient<BankEditViewModel>().AddTransient<BankEditPage>();
         builder.Services.AddTransient<AccountEditViewModel>().AddTransient<AccountEditPage>();
         builder.Services.AddTransient<CardEditViewModel>().AddTransient<CardEditPage>();
@@ -42,6 +57,10 @@ public static class MauiProgram
         builder.Services.AddTransient<LoanDetailViewModel>().AddTransient<LoanDetailPage>();
         builder.Services.AddTransient<IncomeEditViewModel>().AddTransient<IncomeEditPage>();
         builder.Services.AddTransient<ExpenseEditViewModel>().AddTransient<ExpenseEditPage>();
+        builder.Services.AddTransient<CategoryEditViewModel>().AddTransient<CategoryEditPage>();
+        builder.Services.AddTransient<MovementEditViewModel>().AddTransient<MovementEditPage>();
+        builder.Services.AddTransient<SubscriptionEditViewModel>().AddTransient<SubscriptionEditPage>();
+        builder.Services.AddTransient<DebtEditViewModel>().AddTransient<DebtEditPage>();
 
 #if DEBUG
         builder.Logging.AddDebug();

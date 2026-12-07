@@ -61,51 +61,73 @@ public abstract partial class BankPickerEditViewModel(Database db) : EditViewMod
     }
 }
 
-public partial class AccountEditViewModel(Database db) : BankPickerEditViewModel(db)
+public partial class AccountEditViewModel(Database db, PlanningService planning) : BankPickerEditViewModel(db)
 {
     private SavingsAccount _item = new();
 
     public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
+    public IReadOnlyList<PickerOption> Types => Options.AccountTypes;
 
     [ObservableProperty] public partial string Name { get; set; } = string.Empty;
     [ObservableProperty] public partial string AccountNumber { get; set; } = string.Empty;
-    [ObservableProperty] public partial string Balance { get; set; } = "0";
+    [ObservableProperty] public partial string OpeningBalance { get; set; } = "0";
+    [ObservableProperty] public partial string CurrentBalance { get; set; } = string.Empty;
     [ObservableProperty] public partial PickerOption? SelectedCurrency { get; set; }
+    [ObservableProperty] public partial PickerOption? SelectedType { get; set; }
+    [ObservableProperty] public partial bool NeedsBank { get; set; } = true;
+
+    partial void OnSelectedTypeChanged(PickerOption? value) => NeedsBank = value?.Value != (int)AccountType.Cash;
 
     protected override async Task LoadItemAsync()
     {
         _item = IsExisting ? await Db.GetAsync<SavingsAccount>(Id) ?? new() : new();
-        Title = IsExisting ? "Editar cuenta" : "Nueva cuenta de ahorro";
+        Title = IsExisting ? "Editar cuenta" : "Nueva cuenta";
         await LoadBanksAsync(_item.BankId);
         Name = _item.Name;
         AccountNumber = _item.AccountNumber ?? string.Empty;
-        Balance = Parse.Text(_item.Balance);
+        OpeningBalance = Parse.Text(_item.OpeningBalance);
         SelectedCurrency = Options.Find(Currencies, (int)_item.Currency);
+        SelectedType = Options.Find(Types, (int)_item.Type);
+        if (IsExisting)
+        {
+            var bal = (await planning.GetBalancesAsync()).GetValueOrDefault(_item.Id);
+            CurrentBalance = Money.Format(bal, _item.Currency);
+        }
     }
 
     protected override string? Validate()
     {
-        if (SelectedBank is null) return "Seleccione el banco (regístrelo primero en Bancos).";
+        if (NeedsBank && SelectedBank is null) return "Seleccione el banco (regístrelo primero en Más › Bancos).";
         if (string.IsNullOrWhiteSpace(Name)) return "Indique el nombre de la cuenta.";
-        if (!Parse.TryDecimal(Balance, out _)) return "El balance no es un número válido.";
+        if (!Parse.TryDecimal(OpeningBalance, out _)) return "El saldo inicial no es un número válido.";
         return null;
     }
 
     protected override Task SaveItemAsync()
     {
-        _item.BankId = SelectedBank!.Id;
+        _item.Type = (AccountType)(SelectedType?.Value ?? 0);
+        _item.BankId = NeedsBank ? SelectedBank!.Id : 0;
         _item.Name = Name.Trim();
         _item.AccountNumber = AccountNumber.Trim();
-        _item.Balance = Parse.Decimal(Balance);
+        _item.OpeningBalance = Parse.Decimal(OpeningBalance);
         _item.Currency = (Currency)(SelectedCurrency?.Value ?? 0);
         return Db.SaveAsync(_item);
     }
 
     protected override async Task<bool> DeleteItemAsync()
     {
-        await Db.DeleteAsync(_item);
+        var count = await Db.CountAccountUsageAsync(_item.Id);
+        if (count > 0 && !await ConfirmAsync($"La cuenta tiene {count} movimiento(s) que también se eliminarán. ¿Continuar?"))
+            return false;
+        await Db.DeleteAccountAsync(_item);
         return true;
     }
+
+    [RelayCommand]
+    private Task ShowMovements() => GoToAsync($"{Routes.AccountMovements}?accountId={Id}");
+
+    [RelayCommand]
+    private Task AddMovement() => GoToAsync(Routes.MovementEdit, new Dictionary<string, object> { ["accountId"] = Id });
 }
 
 public partial class CardEditViewModel(Database db, PlanningService planning) : BankPickerEditViewModel(db)
@@ -113,6 +135,7 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
     private CreditCard _item = new();
 
     public IReadOnlyList<PickerOption> Adjustments => Options.Adjustments;
+    public IReadOnlyList<PickerOption> Reminders => Options.Reminders;
 
     [ObservableProperty] public partial string Name { get; set; } = string.Empty;
     [ObservableProperty] public partial string LastFourDigits { get; set; } = string.Empty;
@@ -120,9 +143,24 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
     [ObservableProperty] public partial string PaymentDueDays { get; set; } = "20";
     [ObservableProperty] public partial PickerOption? CutoffAdjustment { get; set; }
     [ObservableProperty] public partial PickerOption? PaymentAdjustment { get; set; }
+    [ObservableProperty] public partial PickerOption? SelectedReminder { get; set; }
     [ObservableProperty] public partial string LimitDop { get; set; } = "0";
     [ObservableProperty] public partial string LimitUsd { get; set; } = "0";
     [ObservableProperty] public partial string Preview { get; set; } = string.Empty;
+
+    // Saldo actual al crear la tarjeta (si ya tiene deuda)
+    public IReadOnlyList<PickerOption> OpeningModes { get; } =
+    [
+        new(0, "Ya está en el corte (facturado, se paga en la próxima fecha de pago)"),
+        new(1, "Es posterior al corte (aún no facturado, entra en el próximo corte)")
+    ];
+    [ObservableProperty] public partial string OpeningDop { get; set; } = string.Empty;
+    [ObservableProperty] public partial string OpeningUsd { get; set; } = string.Empty;
+    [ObservableProperty] public partial PickerOption? SelectedOpeningMode { get; set; }
+    [ObservableProperty] public partial string OpeningPreview { get; set; } = string.Empty;
+    public bool IsNew => !IsExisting;
+
+    partial void OnSelectedOpeningModeChanged(PickerOption? value) => _ = UpdatePreviewAsync();
 
     // Al eliminar, la página de detalle ya no existe: volver dos niveles.
     protected override string AfterDeleteRoute => "../..";
@@ -130,7 +168,7 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
     protected override async Task LoadItemAsync()
     {
         _item = IsExisting ? await Db.GetAsync<CreditCard>(Id) ?? new() : new();
-        Title = IsExisting ? "Editar tarjeta" : "Nueva tarjeta de crédito";
+        Title = IsExisting ? "Editar tarjeta" : "Nueva tarjeta";
         await LoadBanksAsync(_item.BankId);
         Name = _item.Name;
         LastFourDigits = _item.LastFourDigits ?? string.Empty;
@@ -138,8 +176,12 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         PaymentDueDays = _item.PaymentDueDays.ToString();
         CutoffAdjustment = Options.Find(Adjustments, (int)_item.CutoffAdjustment);
         PaymentAdjustment = Options.Find(Adjustments, (int)_item.PaymentAdjustment);
+        SelectedReminder = Options.Find(Reminders, _item.ReminderDaysBefore);
         LimitDop = Parse.Text(_item.LimitDop);
         LimitUsd = Parse.Text(_item.LimitUsd);
+        OpeningDop = OpeningUsd = string.Empty;
+        SelectedOpeningMode = OpeningModes[0];
+        OnPropertyChanged(nameof(IsNew));
         await UpdatePreviewAsync();
     }
 
@@ -151,6 +193,7 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         c.PaymentDueDays = Math.Clamp(Parse.Int(PaymentDueDays, 20), 0, 60);
         c.CutoffAdjustment = (DateAdjustment)(CutoffAdjustment?.Value ?? 0);
         c.PaymentAdjustment = (DateAdjustment)(PaymentAdjustment?.Value ?? 0);
+        c.ReminderDaysBefore = SelectedReminder?.Value ?? -1;
         c.LimitDop = Parse.Decimal(LimitDop);
         c.LimitUsd = Parse.Decimal(LimitUsd);
     }
@@ -164,23 +207,48 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         var (last, next) = CardCalculator.Cycles(temp, DateTime.Today, cal);
         Preview = $"Último corte: {Money.Date(last.Cutoff)} → pago {Money.Date(last.PaymentDue)}\n"
                 + $"Próximo corte: {Money.Date(next.Cutoff)} → pago {Money.Date(next.PaymentDue)}";
+        OpeningPreview = SelectedOpeningMode?.Value == 1
+            ? $"Se registrará como consumo del ciclo actual: se paga el {Money.Date(next.PaymentDue)}."
+            : $"Se registrará en el corte del {Money.Date(last.Cutoff)}: se paga el {Money.Date(last.PaymentDue)}."
+              + (last.PaymentDue < DateTime.Today ? " ⚠ Esa fecha ya pasó: aparecerá como pago vencido." : "");
     }
 
     protected override string? Validate()
     {
-        if (SelectedBank is null) return "Seleccione el banco (regístrelo primero en Bancos).";
+        if (SelectedBank is null) return "Seleccione el banco (regístrelo primero en Más › Bancos).";
         if (string.IsNullOrWhiteSpace(Name)) return "Indique el nombre de la tarjeta.";
-        var day = Parse.Int(CutoffDay);
-        if (day is < 1 or > 31) return "El día de corte debe estar entre 1 y 31.";
+        if (Parse.Int(CutoffDay) is < 1 or > 31) return "El día de corte debe estar entre 1 y 31.";
         if (Parse.Int(PaymentDueDays, -1) is < 0 or > 60) return "Los días para pagar deben estar entre 0 y 60.";
+        if (!string.IsNullOrWhiteSpace(OpeningDop) && !Parse.TryDecimal(OpeningDop, out _)) return "El saldo en pesos no es válido.";
+        if (!string.IsNullOrWhiteSpace(OpeningUsd) && !Parse.TryDecimal(OpeningUsd, out _)) return "El saldo en dólares no es válido.";
         return null;
     }
 
-    protected override Task SaveItemAsync()
+    protected override async Task SaveItemAsync()
     {
+        var isNew = !IsExisting;
         Apply(_item);
         _item.BankId = SelectedBank!.Id;
-        return Db.SaveAsync(_item);
+        await Db.SaveAsync(_item);
+        if (!isNew) return;
+
+        // Deuda existente al momento de registrar la tarjeta.
+        var (last, _) = CardCalculator.Cycles(_item, DateTime.Today, await planning.GetCalendarAsync());
+        var afterCutoff = SelectedOpeningMode?.Value == 1;
+        var date = afterCutoff ? (last.Cutoff.AddDays(1) > DateTime.Today ? DateTime.Today : last.Cutoff.AddDays(1)) : last.Cutoff;
+        foreach (var (text, cur) in new[] { (OpeningDop, Currency.DOP), (OpeningUsd, Currency.USD) })
+        {
+            if (!Parse.TryDecimal(text, out var amount) || amount <= 0) continue;
+            await Db.SaveAsync(new CardTransaction
+            {
+                CreditCardId = _item.Id,
+                Date = date,
+                Amount = amount,
+                Currency = cur,
+                Type = TransactionType.Charge,
+                Description = afterCutoff ? "Saldo inicial (después del corte)" : "Saldo inicial (al corte)"
+            });
+        }
     }
 
     protected override async Task<bool> DeleteItemAsync()
@@ -194,31 +262,40 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
 {
     private CardTransaction _item = new();
     private int _cardId;
+    private ScheduledItem? _scheduled;
 
     public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
     public IReadOnlyList<PickerOption> Types => Options.TransactionTypes;
+    public CategorySelector Categories { get; } = new();
 
     [ObservableProperty] public partial DateTime Date { get; set; } = DateTime.Today;
     [ObservableProperty] public partial string Description { get; set; } = string.Empty;
     [ObservableProperty] public partial string Amount { get; set; } = string.Empty;
     [ObservableProperty] public partial PickerOption? SelectedCurrency { get; set; }
     [ObservableProperty] public partial PickerOption? SelectedType { get; set; }
+    [ObservableProperty] public partial bool IsCharge { get; set; } = true;
+
+    partial void OnSelectedTypeChanged(PickerOption? value) => IsCharge = value?.Value != (int)TransactionType.Payment;
 
     public override void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         base.ApplyQueryAttributes(query);
         _cardId = query.TryGetValue("cardId", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
+        _scheduled = query.TryGetValue("item", out var it) ? it as ScheduledItem : null;
     }
 
     protected override async Task LoadItemAsync()
     {
-        _item = IsExisting ? await db.GetAsync<CardTransaction>(Id) ?? new() : new() { CreditCardId = _cardId };
-        Title = IsExisting ? "Editar movimiento" : "Nuevo movimiento";
+        _item = IsExisting ? await db.GetAsync<CardTransaction>(Id) ?? new()
+            : _scheduled is not null ? PlanningService.BuildCardCharge(_scheduled)
+            : new() { CreditCardId = _cardId };
+        Title = IsExisting ? "Editar movimiento" : _scheduled is not null ? "Confirmar cargo" : "Consumo / pago de tarjeta";
         Date = _item.Date;
         Description = _item.Description;
         Amount = _item.Amount == 0 ? string.Empty : Parse.Text(_item.Amount);
         SelectedCurrency = Options.Find(Currencies, (int)_item.Currency);
         SelectedType = Options.Find(Types, (int)_item.Type);
+        await Categories.LoadAsync(db, CategoryKind.Expense, _item.CategoryId);
     }
 
     protected override string? Validate()
@@ -235,6 +312,7 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
         _item.Amount = Parse.Decimal(Amount);
         _item.Currency = (Currency)(SelectedCurrency?.Value ?? 0);
         _item.Type = (TransactionType)(SelectedType?.Value ?? 0);
+        _item.CategoryId = IsCharge ? Categories.SelectedId : 0;
         return db.SaveAsync(_item);
     }
 
@@ -251,9 +329,13 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
 
     public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
     public IReadOnlyList<PickerOption> Frequencies => Options.LoanFrequencies;
+    public IReadOnlyList<PickerOption> Reminders => Options.Reminders;
+    public ObservableCollection<AccountChoice> Accounts { get; } = [];
 
     [ObservableProperty] public partial string Name { get; set; } = string.Empty;
     [ObservableProperty] public partial PickerOption? SelectedCurrency { get; set; }
+    [ObservableProperty] public partial AccountChoice? SelectedAccount { get; set; }
+    [ObservableProperty] public partial PickerOption? SelectedReminder { get; set; }
     [ObservableProperty] public partial string Principal { get; set; } = string.Empty;
     [ObservableProperty] public partial string AnnualRate { get; set; } = string.Empty;
     [ObservableProperty] public partial string TermMonths { get; set; } = "12";
@@ -264,7 +346,6 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
     [ObservableProperty] public partial bool IsSemiMonthly { get; set; }
     [ObservableProperty] public partial string Preview { get; set; } = string.Empty;
 
-    // Al eliminar, la página de detalle ya no existe: volver dos niveles.
     protected override string AfterDeleteRoute => IsExisting ? "../.." : "..";
 
     partial void OnSelectedFrequencyChanged(PickerOption? value) => IsSemiMonthly = value?.Value == (int)LoanFrequency.SemiMonthly;
@@ -274,8 +355,13 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         _item = IsExisting ? await Db.GetAsync<Loan>(Id) ?? new() : new();
         Title = IsExisting ? "Editar préstamo" : "Nuevo préstamo";
         await LoadBanksAsync(_item.BankId);
+        Accounts.Clear();
+        foreach (var a in await AccountChoice.LoadAsync(Db, "(Sin cuenta)"))
+            Accounts.Add(a);
+        SelectedAccount = Accounts.FirstOrDefault(a => a.Id == _item.AccountId) ?? Accounts[0];
         Name = _item.Name;
         SelectedCurrency = Options.Find(Currencies, (int)_item.Currency);
+        SelectedReminder = Options.Find(Reminders, _item.ReminderDaysBefore);
         Principal = _item.Principal == 0 ? string.Empty : Parse.Text(_item.Principal);
         AnnualRate = _item.AnnualRate == 0 && !IsExisting ? string.Empty : Parse.Text(_item.AnnualRate);
         TermMonths = _item.TermMonths.ToString();
@@ -297,6 +383,8 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         l.Frequency = (LoanFrequency)(SelectedFrequency?.Value ?? 0);
         l.PaymentDay = Math.Clamp(Parse.Int(PaymentDay, 15), 1, 31);
         l.SecondPaymentDay = Math.Clamp(Parse.Int(SecondPaymentDay, 30), 1, 31);
+        l.AccountId = SelectedAccount?.Id ?? 0;
+        l.ReminderDaysBefore = SelectedReminder?.Value ?? -1;
     }
 
     [RelayCommand]
@@ -324,6 +412,8 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         if (!Parse.TryDecimal(AnnualRate, out var r) || r < 0) return "Indique la tasa de interés anual.";
         if (Parse.Int(TermMonths) <= 0) return "Indique el plazo en meses.";
         if (Parse.Int(PaymentDay) is < 1 or > 31) return "El día de pago debe estar entre 1 y 31.";
+        if (SelectedAccount?.Account is { } acc && acc.Currency != (Currency)(SelectedCurrency?.Value ?? 0))
+            return "La cuenta de pago debe estar en la misma moneda que el préstamo.";
         return null;
     }
 
@@ -344,14 +434,16 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
 /// <summary>Formulario compartido para ingresos y gastos recurrentes (parte no genérica, usada por la vista).</summary>
 public abstract partial class RecurringFormViewModel : EditViewModelBase
 {
-    public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
     public IReadOnlyList<PickerOption> Frequencies => Options.Frequencies;
+    public IReadOnlyList<PickerOption> Reminders => Options.Reminders;
+    public ObservableCollection<AccountChoice> Accounts { get; } = [];
+    public CategorySelector Categories { get; } = new();
 
     [ObservableProperty] public partial string Name { get; set; } = string.Empty;
-    [ObservableProperty] public partial string Category { get; set; } = string.Empty;
     [ObservableProperty] public partial string Amount { get; set; } = string.Empty;
-    [ObservableProperty] public partial PickerOption? SelectedCurrency { get; set; }
+    [ObservableProperty] public partial AccountChoice? SelectedAccount { get; set; }
     [ObservableProperty] public partial PickerOption? SelectedFrequency { get; set; }
+    [ObservableProperty] public partial PickerOption? SelectedReminder { get; set; }
     [ObservableProperty] public partial DateTime StartDate { get; set; } = DateTime.Today;
     [ObservableProperty] public partial bool HasEndDate { get; set; }
     [ObservableProperty] public partial DateTime EndDate { get; set; } = DateTime.Today.AddYears(1);
@@ -362,8 +454,33 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
     [ObservableProperty] public partial bool ShowDay1 { get; set; }
     [ObservableProperty] public partial bool ShowDay2 { get; set; }
     [ObservableProperty] public partial string StartDateLabel { get; set; } = "Fecha de inicio";
+    [ObservableProperty] public partial bool AutoConfirm { get; set; }
 
-    public abstract bool ShowCategory { get; }
+    // Pago con tarjeta (solo gastos / suscripciones)
+    public ObservableCollection<CreditCard> Cards { get; } = [];
+    public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
+    [ObservableProperty] public partial bool PayWithCard { get; set; }
+    [ObservableProperty] public partial bool PayWithAccount { get; set; } = true;
+    [ObservableProperty] public partial CreditCard? SelectedCard { get; set; }
+    [ObservableProperty] public partial PickerOption? SelectedCardCurrency { get; set; }
+
+    // Plantillas rápidas (suscripciones)
+    public ObservableCollection<ChipOption> Presets { get; } = [];
+    public bool ShowPresets => Presets.Count > 0;
+
+    public abstract string AccountLabel { get; }
+    public virtual bool CanPayWithCard => false;
+    public virtual string AutoConfirmText => "Registrar automáticamente en su fecha";
+
+    partial void OnPayWithCardChanged(bool value) => PayWithAccount = !value;
+
+    [RelayCommand]
+    private void SelectPreset(ChipOption? chip)
+    {
+        if (chip is null) return;
+        foreach (var c in Presets) c.IsSelected = c == chip;
+        Name = chip.Name;
+    }
 
     partial void OnSelectedFrequencyChanged(PickerOption? value)
     {
@@ -383,6 +500,8 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
     {
         if (string.IsNullOrWhiteSpace(Name)) return "Indique una descripción.";
         if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
+        if (PayWithCard && SelectedCard is null) return "Seleccione la tarjeta (regístrela primero en Tarjetas).";
+        if (!PayWithCard && SelectedAccount?.Account is null) return "Seleccione la cuenta asociada (regístrela primero en Cuentas).";
         if (ShowDay1 && Parse.Int(Day1) is < 1 or > 31) return "El día debe estar entre 1 y 31.";
         if (ShowDay2 && Parse.Int(Day2) is < 1 or > 31) return "El segundo día debe estar entre 1 y 31.";
         if (HasEndDate && EndDate.Date < StartDate.Date) return "La fecha final es anterior a la inicial.";
@@ -395,38 +514,62 @@ public abstract class RecurringEditViewModel<T>(Database db) : RecurringFormView
     protected T Item { get; private set; } = new();
 
     protected abstract string Noun { get; }
+    protected abstract CategoryKind CategoryKind { get; }
 
     protected override async Task LoadItemAsync()
     {
         Item = IsExisting ? await db.GetAsync<T>(Id) ?? new() : new();
         Title = IsExisting ? $"Editar {Noun}" : $"Nuevo {Noun}";
+        Accounts.Clear();
+        foreach (var a in await AccountChoice.LoadAsync(db))
+            Accounts.Add(a);
+        SelectedAccount = Accounts.FirstOrDefault(a => a.Id == Item.AccountId) ?? Accounts.FirstOrDefault();
+        Cards.Clear();
+        if (CanPayWithCard)
+            foreach (var c in (await db.GetAllAsync<CreditCard>()).OrderBy(c => c.Name))
+                Cards.Add(c);
+        await Categories.LoadAsync(db, CategoryKind, Item.CategoryId);
         Name = Item.Name;
         Amount = Item.Amount == 0 ? string.Empty : Parse.Text(Item.Amount);
-        SelectedCurrency = Options.Find(Currencies, (int)Item.Currency);
         SelectedFrequency = Options.Find(Frequencies, (int)Item.Frequency);
+        SelectedReminder = Options.Find(Reminders, Item.ReminderDaysBefore);
         StartDate = Item.StartDate;
         HasEndDate = Item.EndDate.HasValue;
         EndDate = Item.EndDate ?? DateTime.Today.AddYears(1);
         Day1 = Item.Day1.ToString();
         Day2 = Item.Day2.ToString();
         IsActive = Item.IsActive;
-        LoadExtra(Item);
+        AutoConfirm = Item.AutoConfirm;
+        SelectedCardCurrency = Options.Find(Currencies, (int)Item.Currency);
+        await LoadExtraAsync(Item);
     }
 
-    protected virtual void LoadExtra(T item) { }
+    protected virtual Task LoadExtraAsync(T item) => Task.CompletedTask;
     protected virtual void SaveExtra(T item) { }
 
     protected override Task SaveItemAsync()
     {
         Item.Name = Name.Trim();
         Item.Amount = Parse.Decimal(Amount);
-        Item.Currency = (Currency)(SelectedCurrency?.Value ?? 0);
+        if (PayWithCard)
+        {
+            Item.AccountId = SelectedAccount?.Id ?? 0;
+            Item.Currency = (Currency)(SelectedCardCurrency?.Value ?? 0);
+        }
+        else
+        {
+            Item.AccountId = SelectedAccount!.Id;
+            Item.Currency = SelectedAccount.Currency;
+        }
+        Item.CategoryId = Categories.SelectedId;
         Item.Frequency = (Frequency)(SelectedFrequency?.Value ?? (int)Frequency.Monthly);
+        Item.ReminderDaysBefore = SelectedReminder?.Value ?? -1;
         Item.StartDate = StartDate.Date;
         Item.EndDate = HasEndDate ? EndDate.Date : null;
         Item.Day1 = Math.Clamp(Parse.Int(Day1, 15), 1, 31);
         Item.Day2 = Math.Clamp(Parse.Int(Day2, 30), 1, 31);
         Item.IsActive = IsActive;
+        Item.AutoConfirm = AutoConfirm;
         SaveExtra(Item);
         return db.SaveAsync(Item);
     }
@@ -440,15 +583,124 @@ public abstract class RecurringEditViewModel<T>(Database db) : RecurringFormView
 
 public class IncomeEditViewModel(Database db) : RecurringEditViewModel<Income>(db)
 {
-    public override bool ShowCategory => false;
+    public override string AccountLabel => "Cuenta donde se recibe";
     protected override string Noun => "ingreso";
+    protected override CategoryKind CategoryKind => CategoryKind.Income;
 }
 
 public class ExpenseEditViewModel(Database db) : RecurringEditViewModel<RecurringExpense>(db)
 {
-    public override bool ShowCategory => true;
+    public override string AccountLabel => "Cuenta de donde se paga";
+    public override bool CanPayWithCard => true;
     protected override string Noun => "gasto recurrente";
+    protected override CategoryKind CategoryKind => CategoryKind.Expense;
 
-    protected override void LoadExtra(RecurringExpense item) => Category = item.Category ?? string.Empty;
-    protected override void SaveExtra(RecurringExpense item) => item.Category = Category.Trim();
+    protected override Task LoadExtraAsync(RecurringExpense item)
+    {
+        PayWithCard = item.CreditCardId != 0;
+        SelectedCard = Cards.FirstOrDefault(c => c.Id == item.CreditCardId) ?? Cards.FirstOrDefault();
+        return Task.CompletedTask;
+    }
+
+    protected override void SaveExtra(RecurringExpense item) =>
+        item.CreditCardId = PayWithCard ? SelectedCard?.Id ?? 0 : 0;
+}
+
+/// <summary>Suscripciones (Netflix, Spotify…): gasto recurrente con plantillas y cargo automático.</summary>
+public class SubscriptionEditViewModel(Database db) : ExpenseEditViewModel(db)
+{
+    private static readonly string[] PresetNames =
+    [
+        "Netflix", "Spotify", "YouTube Premium", "Disney+", "Max", "Prime Video", "Apple Music",
+        "iCloud+", "Google One", "ChatGPT Plus", "Microsoft 365", "Xbox Game Pass", "PlayStation Plus", "Gimnasio"
+    ];
+
+    private readonly Database _db = db;
+
+    public override string AutoConfirmText => "Cargo automático (se registra solo en su fecha)";
+    protected override string Noun => "suscripción";
+
+    protected override async Task LoadExtraAsync(RecurringExpense item)
+    {
+        await base.LoadExtraAsync(item);
+        Title = IsExisting ? "Editar suscripción" : "Nueva suscripción";
+        Presets.Clear();
+        if (!IsExisting)
+        {
+            foreach (var (n, i) in PresetNames.Select((n, i) => (n, i)))
+                Presets.Add(new ChipOption(i, n));
+            OnPropertyChanged(nameof(ShowPresets));
+
+            // Valores por defecto pensados para suscripciones.
+            AutoConfirm = true;
+            Day1 = DateTime.Today.Day.ToString();
+            PayWithCard = Cards.Count > 0;
+            var cats = await _db.GetAllAsync<Category>();
+            var sub = cats.FirstOrDefault(c => c.ParentId != 0 && c.Name == "Suscripciones");
+            if (sub is not null) await Categories.LoadAsync(_db, CategoryKind.Expense, sub.Id);
+        }
+    }
+
+    protected override void SaveExtra(RecurringExpense item)
+    {
+        base.SaveExtra(item);
+        item.IsSubscription = true;
+    }
+}
+
+public partial class CategoryEditViewModel(Database db) : EditViewModelBase
+{
+    private static readonly Category NoParent = new() { Id = 0, Name = "(Ninguna — es categoría principal)" };
+    private Category _item = new();
+    private List<Category> _all = [];
+
+    public IReadOnlyList<PickerOption> Kinds => Options.CategoryKinds;
+    public ObservableCollection<Category> Parents { get; } = [];
+
+    [ObservableProperty] public partial string Name { get; set; } = string.Empty;
+    [ObservableProperty] public partial PickerOption? SelectedKind { get; set; }
+    [ObservableProperty] public partial Category? SelectedParent { get; set; }
+
+    partial void OnSelectedKindChanged(PickerOption? value) => FillParents(SelectedParent?.Id ?? 0);
+
+    private void FillParents(int selectedId)
+    {
+        var kind = (CategoryKind)(SelectedKind?.Value ?? 0);
+        Parents.Clear();
+        Parents.Add(NoParent);
+        var hasChildren = _item.Id != 0 && _all.Any(c => c.ParentId == _item.Id);
+        if (!hasChildren) // una categoría con subcategorías no puede volverse subcategoría
+            foreach (var p in _all.Where(c => c.ParentId == 0 && c.Kind == kind && c.Id != _item.Id).OrderBy(c => c.Name))
+                Parents.Add(p);
+        SelectedParent = Parents.FirstOrDefault(p => p.Id == selectedId) ?? NoParent;
+    }
+
+    protected override async Task LoadItemAsync()
+    {
+        _all = await db.GetAllAsync<Category>();
+        _item = IsExisting ? _all.FirstOrDefault(c => c.Id == Id) ?? new() : new();
+        Title = IsExisting ? "Editar categoría" : "Nueva categoría";
+        Name = _item.Name;
+        SelectedKind = Options.Find(Kinds, (int)_item.Kind);
+        FillParents(_item.ParentId);
+    }
+
+    protected override string? Validate() => string.IsNullOrWhiteSpace(Name) ? "Indique el nombre." : null;
+
+    protected override Task SaveItemAsync()
+    {
+        _item.Name = Name.Trim();
+        _item.Kind = (CategoryKind)(SelectedKind?.Value ?? 0);
+        _item.ParentId = SelectedParent?.Id ?? 0;
+        return db.SaveAsync(_item);
+    }
+
+    protected override async Task<bool> DeleteItemAsync()
+    {
+        if (_all.Any(c => c.ParentId == _item.Id) &&
+            !await ConfirmAsync("También se eliminarán sus subcategorías. ¿Continuar?"))
+            return false;
+        await db.DeleteCategoryAsync(_item);
+        return true;
+    }
 }

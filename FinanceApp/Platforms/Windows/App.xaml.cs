@@ -1,4 +1,4 @@
-﻿using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -17,6 +17,7 @@ namespace FinanceApp.WinUI
 		public App()
 		{
 			this.InitializeComponent();
+			this.UnhandledException += (_, e) => FinanceApp.Services.CrashLog.Write(e.Exception);
 		}
 
 		protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp();

@@ -7,21 +7,51 @@
                 x:Class="FinanceApp.Views.AccountEditPage"
                 x:DataType="vm:AccountEditViewModel"
                 Title="{Binding Title}">
-    <ScrollView>
-        <VerticalStackLayout Padding="16" Spacing="4" MaximumWidthRequest="720">
-            <Label Text="Banco" Style="{StaticResource FieldLabel}" />
-            <Picker Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" />
-            <Label Text="Nombre de la cuenta" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding Name}" Placeholder="Ej. Ahorro principal" />
-            <Label Text="Número de cuenta (opcional)" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding AccountNumber}" />
-            <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
-            <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
-            <Label Text="Balance actual" Style="{StaticResource FieldLabel}" />
-            <Entry Text="{Binding Balance}" Keyboard="Numeric" />
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Border Style="{StaticResource HeroCard}" IsVisible="{Binding IsExisting}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Saldo actual" TextColor="White" Opacity="0.8" />
+                        <Label Text="{Binding CurrentBalance}" TextColor="White" FontSize="28" FontFamily="OpenSansSemibold" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                            <Button Text="Ver movimientos" Command="{Binding ShowMovementsCommand}" Style="{StaticResource SmallButton}" BackgroundColor="#33FFFFFF" />
+                            <Button Grid.Column="1" Text="+ Movimiento" Command="{Binding AddMovementCommand}" Style="{StaticResource SmallButton}" BackgroundColor="{StaticResource Accent}" TextColor="{StaticResource Navy}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Datos de la cuenta" Style="{StaticResource Strong}" />
+                    <Label Text="Tipo de cuenta" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Tipo de cuenta" ItemsSource="{Binding Types}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedType}" />
+                    <Label Text="Nombre" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding Name}" Placeholder="Ej. Ahorro principal" />
+                    <Label Text="Banco" Style="{StaticResource FieldLabel}" IsVisible="{Binding NeedsBank}" />
+                    <Picker Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" IsVisible="{Binding NeedsBank}" />
+                    <Label Text="Número de cuenta (opcional)" Style="{StaticResource FieldLabel}" IsVisible="{Binding NeedsBank}" />
+                    <Entry Text="{Binding AccountNumber}" IsVisible="{Binding NeedsBank}" />
+                    <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Saldo" Style="{StaticResource Strong}" />
+                    <Label Text="Saldo inicial (antes de los movimientos registrados)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding OpeningBalance}" Keyboard="Numeric" />
+                    <Label Text="El saldo actual se calcula sumando los movimientos confirmados." Style="{StaticResource Muted}" Margin="2,4,0,0" />
+                    </VerticalStackLayout>
+                </Border>
 
-            <Button Text="Guardar" Command="{Binding SaveCommand}" Margin="0,16,0,0" />
-            <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" Margin="0,8,0,0" />
-        </VerticalStackLayout>
-    </ScrollView>
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Barra inferior fija -->
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
 </views:BasePage>

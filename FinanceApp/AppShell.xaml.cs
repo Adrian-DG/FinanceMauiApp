@@ -8,6 +8,7 @@ public partial class AppShell : Shell
     {
         InitializeComponent();
 
+        // Formularios y detalle
         Routing.RegisterRoute(Routes.BankEdit, typeof(BankEditPage));
         Routing.RegisterRoute(Routes.AccountEdit, typeof(AccountEditPage));
         Routing.RegisterRoute(Routes.CardEdit, typeof(CardEditPage));
@@ -17,5 +18,20 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(Routes.LoanDetail, typeof(LoanDetailPage));
         Routing.RegisterRoute(Routes.IncomeEdit, typeof(IncomeEditPage));
         Routing.RegisterRoute(Routes.ExpenseEdit, typeof(ExpenseEditPage));
+        Routing.RegisterRoute(Routes.CategoryEdit, typeof(CategoryEditPage));
+        Routing.RegisterRoute(Routes.MovementEdit, typeof(MovementEditPage));
+        Routing.RegisterRoute(Routes.AccountMovements, typeof(MovementsPage));
+        Routing.RegisterRoute(Routes.SubscriptionEdit, typeof(SubscriptionEditPage));
+        Routing.RegisterRoute(Routes.DebtEdit, typeof(DebtEditPage));
+
+        // Secciones del menú "Más"
+        Routing.RegisterRoute(Routes.Banks, typeof(BanksPage));
+        Routing.RegisterRoute(Routes.Loans, typeof(LoansPage));
+        Routing.RegisterRoute(Routes.Incomes, typeof(IncomesPage));
+        Routing.RegisterRoute(Routes.Expenses, typeof(ExpensesPage));
+        Routing.RegisterRoute(Routes.Categories, typeof(CategoriesPage));
+        Routing.RegisterRoute(Routes.Settings, typeof(SettingsPage));
+        Routing.RegisterRoute(Routes.Subscriptions, typeof(SubscriptionsPage));
+        Routing.RegisterRoute(Routes.Debts, typeof(DebtsPage));
     }
 }

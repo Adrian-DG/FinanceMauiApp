@@ -21,11 +21,29 @@ public abstract partial class BaseViewModel : ObservableObject, ILoadable
 
     protected static Page CurrentPage => Shell.Current.CurrentPage;
 
-    protected static Task AlertAsync(string message, string title = "Aviso") =>
-        CurrentPage.DisplayAlertAsync(title, message, "OK");
+    // En Windows solo puede haber un diálogo abierto a la vez (si no, la app se cierra).
+    private static readonly SemaphoreSlim DialogLock = new(1, 1);
 
-    protected static Task<bool> ConfirmAsync(string message, string title = "Confirmar") =>
-        CurrentPage.DisplayAlertAsync(title, message, "Sí", "No");
+    protected static async Task AlertAsync(string message, string title = "Aviso")
+    {
+        await DialogLock.WaitAsync();
+        try { await CurrentPage.DisplayAlertAsync(title, message, "OK"); }
+        finally { DialogLock.Release(); }
+    }
+
+    protected static async Task<bool> ConfirmAsync(string message, string title = "Confirmar")
+    {
+        await DialogLock.WaitAsync();
+        try { return await CurrentPage.DisplayAlertAsync(title, message, "Sí", "No"); }
+        finally { DialogLock.Release(); }
+    }
+
+    protected static async Task<string?> ChooseAsync(string title, params string[] options)
+    {
+        await DialogLock.WaitAsync();
+        try { return await CurrentPage.DisplayActionSheetAsync(title, "Cancelar", null, options); }
+        finally { DialogLock.Release(); }
+    }
 
     protected static Task GoBackAsync() => Shell.Current.GoToAsync("..");
 

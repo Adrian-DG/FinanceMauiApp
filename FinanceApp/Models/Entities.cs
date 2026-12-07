@@ -69,7 +69,14 @@ public enum RecurringKind
     Income = 1,
     Expense = 2,
     Loan = 3,
-    Card = 4
+    Card = 4,
+    Debt = 5
+}
+
+public enum DebtDirection
+{
+    IOwe = 0,      // Yo debo
+    OwedToMe = 1   // Me deben
 }
 
 public interface IEntity
@@ -147,6 +154,9 @@ public class AccountMovement : EntityBase
     /// <summary>false = pendiente / programado (aún no se ha realizado).</summary>
     public bool IsConfirmed { get; set; } = true;
 
+    /// <summary>Deuda a la que corresponde (abono o cobro).</summary>
+    public int DebtId { get; set; }
+
     public RecurringKind RecurringKind { get; set; }
     public int RecurringId { get; set; }
     public DateTime? OccurrenceDate { get; set; }
@@ -198,6 +208,11 @@ public class CardTransaction : EntityBase
     public Currency Currency { get; set; }
     public TransactionType Type { get; set; }
     public int CategoryId { get; set; }
+
+    /// <summary>Origen programado (p. ej. una suscripción cargada a la tarjeta).</summary>
+    public RecurringKind RecurringKind { get; set; }
+    public int RecurringId { get; set; }
+    public DateTime? OccurrenceDate { get; set; }
 }
 
 [Table("Loans")]
@@ -244,23 +259,50 @@ public abstract class RecurringItem : EntityBase
     public int CategoryId { get; set; }
     /// <summary>Días antes para recordar (-1 = sin recordatorio).</summary>
     public int ReminderDaysBefore { get; set; } = 1;
+    /// <summary>Registrar automáticamente cuando llegue la fecha (cargos automáticos).</summary>
+    public bool AutoConfirm { get; set; }
+}
 
-    [Ignore]
-    public abstract RecurringKind Kind { get; }
+public static class RecurringItemExtensions
+{
+    /// <summary>Tipo de ocurrencia (no se guarda en la base de datos).</summary>
+    public static RecurringKind KindOf(this RecurringItem item) =>
+        item is Income ? RecurringKind.Income : RecurringKind.Expense;
 }
 
 [Table("Incomes")]
 public class Income : RecurringItem
 {
-    [Ignore]
-    public override RecurringKind Kind => RecurringKind.Income;
 }
 
 [Table("RecurringExpenses")]
 public class RecurringExpense : RecurringItem
 {
-    [Ignore]
-    public override RecurringKind Kind => RecurringKind.Expense;
+    /// <summary>Suscripción (Netflix, Spotify, etc.).</summary>
+    public bool IsSubscription { get; set; }
+    /// <summary>Tarjeta a la que se carga (0 = se paga desde la cuenta).</summary>
+    public int CreditCardId { get; set; }
+}
+
+[Table("Debts")]
+public class Debt : EntityBase
+{
+    /// <summary>Persona o entidad.</summary>
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+    public DebtDirection Direction { get; set; }
+    public Currency Currency { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime Date { get; set; } = DateTime.Today;
+    /// <summary>Fecha límite para saldarla (opcional).</summary>
+    public DateTime? DueDate { get; set; }
+    /// <summary>Cuota mensual acordada (0 = sin plan de pagos).</summary>
+    public decimal InstallmentAmount { get; set; }
+    public int PaymentDay { get; set; } = 30;
+    /// <summary>Cuenta usada para abonos o cobros.</summary>
+    public int AccountId { get; set; }
+    public int ReminderDaysBefore { get; set; } = 1;
 }
 
 [Table("Holidays")]

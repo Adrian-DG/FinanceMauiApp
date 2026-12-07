@@ -21,6 +21,11 @@ public class ScheduledItem
     public int AccountId { get; init; }
     public int CategoryId { get; init; }
     public int ReminderDaysBefore { get; init; } = -1;
+    /// <summary>Tarjeta a la que se carga (suscripciones / gastos con tarjeta).</summary>
+    public int CreditCardId { get; init; }
+    public bool AutoConfirm { get; init; }
+
+    public bool IsCardCharge => CreditCardId != 0 && Kind == RecurringKind.Expense;
 
     public bool IsOverdue => Date.Date < DateTime.Today;
     public bool IsIncome => Amount >= 0;
@@ -33,6 +38,7 @@ public class ScheduledItem
         RecurringKind.Expense => "Gasto",
         RecurringKind.Loan => "Préstamo",
         RecurringKind.Card => "Tarjeta",
+        RecurringKind.Debt => "Deuda",
         _ => "Pendiente"
     };
 
@@ -61,6 +67,7 @@ public class CurrencyProjection
     public decimal Expenses { get; set; }
     public decimal Loans { get; set; }
     public decimal Cards { get; set; }
+    /// <summary>Cuotas de préstamos y abonos a deudas.</summary>
     public decimal Available => Balance + Incomes - Expenses - Loans - Cards;
 }
 
@@ -133,6 +140,9 @@ public class PlanningService(Database db)
             .Where(m => m.RecurringKind != RecurringKind.None && m.OccurrenceDate.HasValue)
             .Select(m => Key(m.RecurringKind, m.RecurringId, m.OccurrenceDate!.Value.Date))
             .ToHashSet();
+        foreach (var t in await db.GetAllAsync<CardTransaction>())
+            if (t.RecurringKind != RecurringKind.None && t.OccurrenceDate.HasValue)
+                handled.Add(Key(t.RecurringKind, t.RecurringId, t.OccurrenceDate.Value.Date));
         foreach (var s in await db.GetAllAsync<SkippedOccurrence>())
             handled.Add(Key(s.Kind, s.ItemId, s.Date.Date));
         return handled;
@@ -158,6 +168,7 @@ public class PlanningService(Database db)
         var handled = await GetHandledAsync(movements);
         var items = new List<ScheduledItem>();
 
+        var cards = (await db.GetAllAsync<CreditCard>()).ToDictionary(c => c.Id);
         string AccName(int id) => accounts.TryGetValue(id, out var a) ? a.Name : "Sin cuenta";
         string Detail(int accountId, int categoryId) =>
             categories.TryGetValue(categoryId, out var c) ? $"{AccName(accountId)} · {c}" : AccName(accountId);
@@ -167,13 +178,17 @@ public class PlanningService(Database db)
         {
             foreach (var d in RecurrenceCalculator.Occurrences(item, from, to))
             {
-                if (handled.Contains(Key(item.Kind, item.Id, d))) continue;
+                if (handled.Contains(Key(item.KindOf(), item.Id, d))) continue;
+                var cardId = item is RecurringExpense { CreditCardId: > 0 } re && cards.ContainsKey(re.CreditCardId) ? re.CreditCardId : 0;
+                var detail = cardId != 0
+                    ? (categories.TryGetValue(item.CategoryId, out var cn) ? $"{cards[cardId]} · {cn}" : cards[cardId].ToString())
+                    : Detail(item.AccountId, item.CategoryId);
                 items.Add(new ScheduledItem
                 {
-                    Kind = item.Kind, ItemId = item.Id, Date = d, Concept = item.Name,
-                    Detail = Detail(item.AccountId, item.CategoryId), Currency = item.Currency,
+                    Kind = item.KindOf(), ItemId = item.Id, Date = d, Concept = item.Name,
+                    Detail = detail, Currency = item.Currency,
                     Amount = sign * item.Amount, AccountId = item.AccountId, CategoryId = item.CategoryId,
-                    ReminderDaysBefore = item.ReminderDaysBefore
+                    ReminderDaysBefore = item.ReminderDaysBefore, CreditCardId = cardId, AutoConfirm = item.AutoConfirm
                 });
             }
         }
@@ -193,6 +208,29 @@ public class PlanningService(Database db)
                     Concept = $"{loan.Name} (cuota {row.Number})", Detail = AccName(loan.AccountId),
                     Currency = loan.Currency, Amount = -row.Payment, AccountId = loan.AccountId,
                     ReminderDaysBefore = loan.ReminderDaysBefore
+                });
+            }
+        }
+
+        // Deudas (cuotas acordadas o fecha límite)
+        var debts = await db.GetAllAsync<Debt>();
+        var debtPaid = DebtPaidAmounts(movements, debts);
+        foreach (var debt in debts)
+        {
+            var remaining = debt.Amount - debtPaid.GetValueOrDefault(debt.Id);
+            if (remaining <= 0) continue;
+            var sign = debt.Direction == DebtDirection.IOwe ? -1 : 1;
+            var who = debt.Direction == DebtDirection.IOwe ? $"Pago a {debt.Name}" : $"Cobro a {debt.Name}";
+            foreach (var (date, amount) in DebtSchedule(debt, remaining, handled))
+            {
+                if (date > to) break;
+                if (date < from) continue;
+                items.Add(new ScheduledItem
+                {
+                    Kind = RecurringKind.Debt, ItemId = debt.Id, Date = date, Concept = who,
+                    Detail = string.IsNullOrWhiteSpace(debt.Notes) ? AccName(debt.AccountId) : debt.Notes!,
+                    Currency = debt.Currency, Amount = sign * amount, AccountId = debt.AccountId,
+                    ReminderDaysBefore = debt.ReminderDaysBefore
                 });
             }
         }
@@ -281,6 +319,7 @@ public class PlanningService(Database db)
     /// </summary>
     public async Task<Projection> ProjectAsync(DateTime horizon)
     {
+        await AutoConfirmDueAsync();
         var result = new Projection { Horizon = horizon.Date };
         var balances = await GetBalancesAsync();
         foreach (var acc in await db.GetAllAsync<SavingsAccount>())
@@ -293,7 +332,9 @@ public class PlanningService(Database db)
             switch (i.Kind)
             {
                 case RecurringKind.Loan: p.Loans -= i.Amount; break;
+                case RecurringKind.Debt when i.Amount < 0: p.Loans -= i.Amount; break;
                 case RecurringKind.Card: p.Cards -= i.Amount; break;
+                case RecurringKind.Expense when i.IsCardCharge: p.Cards -= i.Amount; break;
                 default:
                     if (i.Amount >= 0) p.Incomes += i.Amount; else p.Expenses -= i.Amount;
                     break;
@@ -301,6 +342,62 @@ public class PlanningService(Database db)
         }
         result.Items.AddRange(items);
         return result;
+    }
+
+    // ---------------------------------------------------------------- Deudas
+
+    /// <summary>
+    /// Monto abonado (si yo debo: gastos) o cobrado (si me deben: ingresos) por deuda.
+    /// El movimiento opuesto (cuando se recibió o prestó el dinero) no reduce el saldo.
+    /// </summary>
+    public static Dictionary<int, decimal> DebtPaidAmounts(IEnumerable<AccountMovement> movements, IEnumerable<Debt> debts)
+    {
+        var dir = debts.ToDictionary(d => d.Id, d => d.Direction);
+        return movements
+            .Where(m => m.IsConfirmed && m.DebtId != 0 && dir.TryGetValue(m.DebtId, out var d)
+                        && m.Type == (d == DebtDirection.IOwe ? MovementType.Expense : MovementType.Income))
+            .GroupBy(m => m.DebtId)
+            .ToDictionary(g => g.Key, g => g.Sum(m => m.Amount));
+    }
+
+    public async Task<decimal> GetDebtBalanceAsync(Debt debt)
+    {
+        var paid = DebtPaidAmounts(await db.GetAllAsync<AccountMovement>(), [debt]);
+        return Math.Max(0, debt.Amount - paid.GetValueOrDefault(debt.Id));
+    }
+
+    /// <summary>Fechas y montos pendientes de una deuda según su plan de pagos o fecha límite.</summary>
+    private static IEnumerable<(DateTime Date, decimal Amount)> DebtSchedule(Debt debt, decimal remaining, HashSet<string> handled)
+    {
+        if (debt.InstallmentAmount > 0)
+        {
+            var month = new DateTime(debt.Date.Year, debt.Date.Month, 1);
+            for (var i = 0; i < 600 && remaining > 0; i++, month = month.AddMonths(1))
+            {
+                var d = BusinessCalendar.DayInMonth(month.Year, month.Month, debt.PaymentDay);
+                if (d <= debt.Date.Date || d < PendingSince) continue;
+                if (handled.Contains(Key(RecurringKind.Debt, debt.Id, d))) continue;
+                var amount = Math.Min(debt.InstallmentAmount, remaining);
+                remaining -= amount;
+                yield return (d, amount);
+            }
+        }
+        else if (debt.DueDate is { } due && !handled.Contains(Key(RecurringKind.Debt, debt.Id, due.Date)))
+        {
+            yield return (due.Date, remaining);
+        }
+    }
+
+    // ---------------------------------------------------------------- Cargos automáticos
+
+    /// <summary>Confirma las ocurrencias vencidas de los ingresos/gastos marcados como automáticos.</summary>
+    public async Task AutoConfirmDueAsync()
+    {
+        var due = (await GetScheduledAsync(PendingSince, DateTime.Today))
+            .Where(i => i.AutoConfirm && i.MovementId == 0)
+            .ToList();
+        foreach (var item in due)
+            await ConfirmAsync(item);
     }
 
     // ---------------------------------------------------------------- Confirmar / omitir
@@ -328,6 +425,10 @@ public class PlanningService(Database db)
             case RecurringKind.Income:
                 m.Type = MovementType.Income;
                 break;
+            case RecurringKind.Debt:
+                m.Type = item.Amount >= 0 ? MovementType.Income : MovementType.Expense;
+                m.DebtId = item.ItemId;
+                break;
             case RecurringKind.Card:
                 m.Type = MovementType.CardPayment;
                 m.CreditCardId = item.ItemId;
@@ -345,6 +446,12 @@ public class PlanningService(Database db)
     /// <summary>Confirma tal cual. Devuelve un mensaje si falta información (p. ej. la cuenta).</summary>
     public async Task<string?> ConfirmAsync(ScheduledItem item)
     {
+        if (item.IsCardCharge && item.MovementId == 0)
+        {
+            await db.SaveAsync(BuildCardCharge(item));
+            return null;
+        }
+
         var m = await BuildMovementAsync(item);
         if (item.Kind == RecurringKind.Card && m.AccountId == 0)
             return "Indique desde qué cuenta pagará la tarjeta.";
@@ -355,6 +462,21 @@ public class PlanningService(Database db)
         await db.SaveMovementAsync(m, account.Currency);
         return null;
     }
+
+    /// <summary>Cargo a tarjeta correspondiente a una ocurrencia (suscripción o gasto con tarjeta).</summary>
+    public static CardTransaction BuildCardCharge(ScheduledItem item) => new()
+    {
+        CreditCardId = item.CreditCardId,
+        Date = item.Date.Date <= DateTime.Today ? item.Date.Date : DateTime.Today,
+        Amount = Math.Abs(item.Amount),
+        Currency = item.Currency,
+        Type = TransactionType.Charge,
+        Description = item.Concept,
+        CategoryId = item.CategoryId,
+        RecurringKind = item.Kind,
+        RecurringId = item.ItemId,
+        OccurrenceDate = item.Date.Date
+    };
 
     public async Task SkipAsync(ScheduledItem item)
     {

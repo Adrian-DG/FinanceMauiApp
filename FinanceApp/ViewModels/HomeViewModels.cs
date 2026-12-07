@@ -1,0 +1,303 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FinanceApp.Models;
+using FinanceApp.Services;
+
+namespace FinanceApp.ViewModels;
+
+/// <summary>Inicio: disponible estimado para gastar, pendientes por confirmar y próximos pagos.</summary>
+public partial class DashboardViewModel(PlanningService planning, Database db) : BaseViewModel
+{
+    private const int HorizonEndOfMonth = 0, Horizon15 = 1, Horizon30 = 2, HorizonNextMonth = 3, HorizonPayday = 4;
+
+    public ObservableCollection<ChipOption> Horizons { get; } =
+    [
+        new(HorizonPayday, "Hasta mi próximo ingreso"),
+        new(HorizonEndOfMonth, "Fin de mes"),
+        new(Horizon15, "15 días"),
+        new(Horizon30, "30 días"),
+        new(HorizonNextMonth, "Fin del próximo mes")
+    ];
+
+    public ObservableCollection<ScheduledItem> Overdue { get; } = [];
+    public ObservableCollection<ScheduledItem> Upcoming { get; } = [];
+
+    [ObservableProperty] public partial string AvailableText { get; set; } = "—";
+    [ObservableProperty] public partial bool IsNegative { get; set; }
+    [ObservableProperty] public partial string HorizonText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string DailyText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string BalanceText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string IncomesText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string ExpensesText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string LoansText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string CardsText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string CurrencyNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasCurrencyNote { get; set; }
+    [ObservableProperty] public partial string OverdueTitle { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasOverdue { get; set; }
+    [ObservableProperty] public partial bool HasUpcoming { get; set; }
+    [ObservableProperty] public partial bool IsEmpty { get; set; }
+
+    private int SelectedHorizon
+    {
+        get => Preferences.Default.Get("Horizon", HorizonPayday);
+        set => Preferences.Default.Set("Horizon", value);
+    }
+
+    public override Task LoadAsync() => Refresh();
+
+    [RelayCommand]
+    private Task SelectHorizon(ChipOption? chip)
+    {
+        if (chip is null) return Task.CompletedTask;
+        SelectedHorizon = chip.Value;
+        return Refresh();
+    }
+
+    private async Task<DateTime> ResolveHorizonAsync()
+    {
+        var today = DateTime.Today;
+        var endOfMonth = new DateTime(today.Year, today.Month, 1).AddMonths(1).AddDays(-1);
+        switch (SelectedHorizon)
+        {
+            case Horizon15: return today.AddDays(15);
+            case Horizon30: return today.AddDays(30);
+            case HorizonNextMonth: return endOfMonth.AddMonths(1);
+            case HorizonPayday:
+                var next = (await planning.GetScheduledAsync(today.AddDays(1), today.AddDays(62)))
+                    .FirstOrDefault(i => i.Kind == RecurringKind.Income);
+                return next is null ? endOfMonth : next.Date.AddDays(-1);
+            default: return endOfMonth;
+        }
+    }
+
+    [RelayCommand]
+    private async Task Refresh()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            foreach (var h in Horizons)
+                h.IsSelected = h.Value == SelectedHorizon;
+
+            var horizon = await ResolveHorizonAsync();
+            var p = await planning.ProjectAsync(horizon);
+            string F(decimal v) => Money.Format(v, Currency.DOP);
+            decimal Both(Func<CurrencyProjection, decimal> f) => f(p.Dop) + Money.ToDop(f(p.Usd), Currency.USD);
+
+            var available = p.AvailableDop;
+            AvailableText = F(available);
+            IsNegative = available < 0;
+            var days = Math.Max(1, (horizon - DateTime.Today).Days + 1);
+            HorizonText = $"Estimado hasta el {Money.Date(horizon)} ({days} día{(days == 1 ? "" : "s")})";
+            DailyText = available switch
+            {
+                > 0 => $"≈ {F(available / days)} por día",
+                < 0 => "Sus compromisos superan el dinero disponible",
+                _ => "Sin dinero disponible en este período"
+            };
+
+            BalanceText = F(Both(x => x.Balance));
+            IncomesText = "+" + F(Both(x => x.Incomes));
+            ExpensesText = "−" + F(Both(x => x.Expenses));
+            LoansText = "−" + F(Both(x => x.Loans));
+            CardsText = "−" + F(Both(x => x.Cards));
+            HasCurrencyNote = p.Usd.Balance != 0 || p.Usd.Incomes != 0 || p.Usd.Expenses != 0 || p.Usd.Cards != 0 || p.Usd.Loans != 0;
+            CurrencyNote = $"Incluye dólares: {Money.Format(p.Usd.Available, Currency.USD)} disponibles, convertidos a {F(Money.UsdRate)} por US$1. "
+                         + $"En pesos: {F(p.Dop.Available)}.";
+
+            Overdue.Clear();
+            foreach (var i in p.Items.Where(i => i.Date.Date <= DateTime.Today))
+                Overdue.Add(i);
+            Upcoming.Clear();
+            foreach (var i in p.Items.Where(i => i.Date.Date > DateTime.Today).Take(10))
+                Upcoming.Add(i);
+            HasOverdue = Overdue.Count > 0;
+            HasUpcoming = Upcoming.Count > 0;
+            OverdueTitle = $"Por confirmar ({Overdue.Count})";
+            IsEmpty = (await db.GetAllAsync<SavingsAccount>()).Count == 0;
+        }
+        catch (Exception ex)
+        {
+            await AlertAsync(ex.Message, "Error");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task Confirm(ScheduledItem? item)
+    {
+        if (item is null) return;
+        if (!item.IsCardCharge && (item.Kind == RecurringKind.Card || (item.AccountId == 0 && item.MovementId == 0)))
+        {
+            await Open(item); // necesita elegir cuenta
+            return;
+        }
+        var error = await planning.ConfirmAsync(item);
+        if (error is not null)
+        {
+            await AlertAsync(error);
+            return;
+        }
+        await Refresh();
+    }
+
+    [RelayCommand]
+    private async Task Skip(ScheduledItem? item)
+    {
+        if (item is null) return;
+        var msg = item.IsManual
+            ? $"¿Eliminar el movimiento pendiente \"{item.Concept}\"?"
+            : $"¿Omitir \"{item.Concept}\" del {Money.ShortDate(item.Date)}? No se registrará ningún movimiento.";
+        if (!await ConfirmAsync(msg)) return;
+        await planning.SkipAsync(item);
+        await Refresh();
+    }
+
+    [RelayCommand]
+    private Task Open(ScheduledItem? item) => item is null
+        ? Task.CompletedTask
+        : GoToAsync(item.IsCardCharge && item.MovementId == 0 ? Routes.TransactionEdit : Routes.MovementEdit,
+            new Dictionary<string, object> { ["item"] = item });
+
+    /// <summary>Botón "+": acceso rápido a lo que más se registra.</summary>
+    [RelayCommand]
+    private async Task AddMovement()
+    {
+        const string movement = "Gasto, ingreso, retiro o transferencia", debt = "Nueva deuda", sub = "Nueva suscripción", income = "Nuevo ingreso recurrente";
+        var choice = await ChooseAsync("¿Qué desea registrar?", movement, debt, sub, income);
+        var route = choice switch
+        {
+            movement => Routes.MovementEdit,
+            debt => Routes.DebtEdit,
+            sub => Routes.SubscriptionEdit,
+            income => Routes.IncomeEdit,
+            _ => null
+        };
+        if (route is not null) await GoToAsync(route);
+    }
+
+    [RelayCommand]
+    private Task AddAccount() => GoToAsync(Routes.AccountEdit);
+}
+
+public record MenuEntry(string Icon, string Title, string Subtitle, string Route);
+
+public partial class MoreViewModel : BaseViewModel
+{
+    public IReadOnlyList<MenuEntry> Entries { get; } =
+    [
+        new("💰", "Ingresos recurrentes", "Salario, cobros fijos", Routes.Incomes),
+        new("🧾", "Gastos recurrentes", "Servicios, alquiler, colegio", Routes.Expenses),
+        new("📺", "Suscripciones", "Netflix, Spotify, iCloud…", Routes.Subscriptions),
+        new("🤝", "Deudas", "Lo que debo y lo que me deben", Routes.Debts),
+        new("🏛", "Préstamos", "Cuotas y amortización", Routes.Loans),
+        new("🏷", "Categorías", "Categorías y subcategorías", Routes.Categories),
+        new("🏦", "Bancos", "Instituciones bancarias", Routes.Banks),
+        new("⚙", "Ajustes", "Recordatorios, tasa del dólar, feriados", Routes.Settings)
+    ];
+
+    public override Task LoadAsync() => Task.CompletedTask;
+
+    [RelayCommand]
+    private Task Navigate(MenuEntry? entry) => entry is null ? Task.CompletedTask : GoToAsync(entry.Route);
+}
+
+public partial class SettingsViewModel(Database db, ReminderService reminders) : BaseViewModel
+{
+    public ObservableCollection<Holiday> Holidays { get; } = [];
+
+    [ObservableProperty] public partial string UsdRate { get; set; } = string.Empty;
+    [ObservableProperty] public partial DateTime NewHolidayDate { get; set; } = DateTime.Today;
+    [ObservableProperty] public partial string NewHolidayName { get; set; } = string.Empty;
+    [ObservableProperty] public partial string Year { get; set; } = DateTime.Today.Year.ToString();
+    [ObservableProperty] public partial bool ShowPast { get; set; }
+    [ObservableProperty] public partial bool RemindersEnabled { get; set; }
+    [ObservableProperty] public partial TimeSpan ReminderTime { get; set; }
+
+    public bool RemindersSupported => ReminderService.IsSupported;
+    public bool RemindersNotSupported => !ReminderService.IsSupported;
+    public string DatabasePath => Database.DatabasePath;
+
+    partial void OnShowPastChanged(bool value) => _ = LoadAsync();
+
+    public override async Task LoadAsync()
+    {
+        Title = "Ajustes";
+        UsdRate = Parse.Text(Money.UsdRate);
+        RemindersEnabled = ReminderService.Enabled;
+        ReminderTime = TimeSpan.FromHours(ReminderService.Hour);
+        var from = ShowPast ? DateTime.MinValue : DateTime.Today;
+        var list = (await db.GetAllAsync<Holiday>()).Where(h => h.Date >= from).OrderBy(h => h.Date);
+        Holidays.Clear();
+        foreach (var h in list)
+            Holidays.Add(h);
+    }
+
+    [RelayCommand]
+    private async Task SaveReminders()
+    {
+        ReminderService.Enabled = RemindersEnabled;
+        ReminderService.Hour = ReminderTime.Hours;
+        if (RemindersEnabled && !await reminders.RequestPermissionAsync())
+        {
+            await AlertAsync("Las notificaciones están desactivadas para la app. Actívelas en los ajustes del teléfono.");
+            return;
+        }
+        await reminders.RescheduleAsync();
+        await AlertAsync(RemindersEnabled ? $"Recordatorios programados a las {ReminderService.Hour:00}:00." : "Recordatorios desactivados.");
+    }
+
+    [RelayCommand]
+    private async Task SaveRate()
+    {
+        if (!Parse.TryDecimal(UsdRate, out var r) || r <= 0)
+        {
+            await AlertAsync("Indique una tasa válida.");
+            return;
+        }
+        Money.UsdRate = r;
+        await AlertAsync("Tasa guardada.");
+    }
+
+    [RelayCommand]
+    private async Task AddHoliday()
+    {
+        if (string.IsNullOrWhiteSpace(NewHolidayName))
+        {
+            await AlertAsync("Indique el nombre del feriado.");
+            return;
+        }
+        await db.SaveAsync(new Holiday { Date = NewHolidayDate.Date, Name = NewHolidayName.Trim() });
+        NewHolidayName = string.Empty;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task DeleteHoliday(Holiday? h)
+    {
+        if (h is null) return;
+        if (!await ConfirmAsync($"¿Eliminar \"{h.Name}\" ({Money.ShortDate(h.Date)})?")) return;
+        await db.DeleteAsync(h);
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task LoadDefaults()
+    {
+        var y = Parse.Int(Year);
+        if (y is < 2000 or > 2100)
+        {
+            await AlertAsync("Indique un año válido.");
+            return;
+        }
+        var added = await db.AddDefaultHolidaysAsync(y);
+        await AlertAsync($"Se agregaron {added} feriado(s) de {y}. Verifique las fechas con el calendario oficial.");
+        await LoadAsync();
+    }
+}

@@ -6,11 +6,31 @@
                 xmlns:models="clr-namespace:FinanceApp.Models"
                 x:Class="FinanceApp.Views.SettingsPage"
                 x:DataType="vm:SettingsViewModel"
-                Title="Ajustes y feriados">
+                Title="Ajustes">
 
     <CollectionView ItemsSource="{Binding Holidays}" SelectionMode="None">
         <CollectionView.Header>
             <VerticalStackLayout Padding="16,12" Spacing="10">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Recordatorios" Style="{StaticResource Strong}" />
+                        <Label Text="Notificaciones antes de cada pago e ingreso programado. Los días de anticipación se configuran en cada gasto, ingreso, préstamo o tarjeta." Style="{StaticResource Muted}" />
+                        <VerticalStackLayout IsVisible="{Binding RemindersSupported}" Spacing="6">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Label Text="Activar recordatorios" VerticalOptions="Center" />
+                                <Switch Grid.Column="1" IsToggled="{Binding RemindersEnabled}" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Label Text="Hora del aviso" VerticalOptions="Center" />
+                                <TimePicker Grid.Column="1" Time="{Binding ReminderTime}" Format="HH:00" />
+                            </Grid>
+                            <Button Text="Guardar recordatorios" Command="{Binding SaveRemindersCommand}" />
+                        </VerticalStackLayout>
+                        <Label IsVisible="{Binding RemindersNotSupported}" Style="{StaticResource Muted}"
+                               Text="En esta plataforma los recordatorios se muestran en la pantalla de Inicio (Por confirmar / Próximos pagos). Las notificaciones funcionan en Android e iOS." />
+                    </VerticalStackLayout>
+                </Border>
+
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="6">
                         <Label Text="Tasa de cambio (RD$ por US$1)" Style="{StaticResource Strong}" />

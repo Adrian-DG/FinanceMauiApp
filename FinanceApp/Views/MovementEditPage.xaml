@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.MovementEditPage"
+                x:DataType="vm:MovementEditViewModel"
+                Title="{Binding Title}">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Badge}" IsVisible="{Binding HasScheduledInfo}" HorizontalOptions="Fill" Padding="12,8">
+                    <Label Text="{Binding ScheduledInfo}" TextColor="{StaticResource Warning}" FontSize="13" />
+                </Border>
+                <!-- Tipo de movimiento (chips) -->
+                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                    <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Types}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ChipOption">
+                                <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MovementEditViewModel}}, Path=SelectTypeCommand, x:DataType=vm:MovementEditViewModel}"
+                                        CommandParameter="{Binding .}">
+                                    <Button.Triggers>
+                                        <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                            <Setter Property="TextColor" Value="White" />
+                                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                        </DataTrigger>
+                                    </Button.Triggers>
+                                </Button>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </HorizontalStackLayout>
+                </ScrollView>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Monto" Style="{StaticResource FieldLabel}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <Label Text="{Binding CurrencySymbol}" Style="{StaticResource Muted}" FontSize="20" VerticalOptions="Center" />
+                        <Entry Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                    </Grid>
+                    <Label Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
+                    <Label Text="{Binding ToAccountLabel}" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowToAccount}" />
+                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding ToAccounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedToAccount}" IsVisible="{Binding ShowToAccount}" />
+                    <Label Text="Monto recibido en la cuenta destino" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowToAmount}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowToAmount}">
+                        <Label Text="{Binding ToCurrencySymbol}" Style="{StaticResource Muted}" VerticalOptions="Center" />
+                        <Entry Grid.Column="1" Text="{Binding ToAmount}" Keyboard="Numeric" Placeholder="Se calcula con la tasa si lo deja vacío" />
+                    </Grid>
+                    <Label Text="Comisión (opcional)" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowFee}" />
+                    <Entry Text="{Binding Fee}" Keyboard="Numeric" IsVisible="{Binding ShowFee}" />
+                    <Label Text="Tarjeta a pagar" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCard}" />
+                    <Picker Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" IsVisible="{Binding ShowCard}" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}" IsVisible="{Binding ShowCategory}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Categoría" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Categoría" ItemsSource="{Binding Categories.Parents}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedParent}" />
+                    <Label Text="Subcategoría" Style="{StaticResource FieldLabel}" IsVisible="{Binding Categories.HasChildren}" />
+                    <Picker Title="Subcategoría" ItemsSource="{Binding Categories.Children}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedChild}" IsVisible="{Binding Categories.HasChildren}" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Fecha" Style="{StaticResource FieldLabel}" />
+                    <DatePicker Date="{Binding Date}" Format="dd/MM/yyyy" />
+                    <Label Text="Descripción (opcional)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding Description}" Placeholder="Ej. Compra supermercado" />
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                        <Label Text="Ya se realizó (confirmado)" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding IsConfirmed}" />
+                    </Grid>
+                    <Label Text="Si lo desmarca, queda como pendiente y se toma en cuenta en la estimación del disponible." Style="{StaticResource Muted}" Margin="2,2,0,0" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- Barra inferior fija -->
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
+</views:BasePage>
