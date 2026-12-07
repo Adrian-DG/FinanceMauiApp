@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:services="clr-namespace:FinanceApp.Services"
+                x:Class="FinanceApp.Views.DashboardPage"
+                x:DataType="vm:DashboardViewModel"
+                Title="Resumen y planificación">
+
+    <CollectionView ItemsSource="{Binding Movements}" SelectionMode="None">
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,12" Spacing="10">
+
+                <!-- Período -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="8">
+                        <Label Text="Período a planificar" Style="{StaticResource Strong}" />
+                        <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="8">
+                            <Label Text="Desde" VerticalOptions="Center" Style="{StaticResource Muted}" />
+                            <DatePicker Grid.Column="1" Date="{Binding FromDate}" Format="dd/MM/yyyy" />
+                            <Label Grid.Column="2" Text="Hasta" VerticalOptions="Center" Style="{StaticResource Muted}" />
+                            <DatePicker Grid.Column="3" Date="{Binding ToDate}" Format="dd/MM/yyyy" />
+                        </Grid>
+                        <FlexLayout Wrap="Wrap" JustifyContent="Start">
+                            <Button Text="Este mes" Command="{Binding ThisMonthCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                            <Button Text="Próximo mes" Command="{Binding NextMonthCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                            <Button Text="Próximos 30 días" Command="{Binding FromTodayCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" />
+                            <Button Text="Calcular" Command="{Binding CalculateCommand}" Margin="0,0,8,8" />
+                        </FlexLayout>
+                        <HorizontalStackLayout Spacing="8">
+                            <Switch IsToggled="{Binding IncludeSavings}" VerticalOptions="Center" />
+                            <Label Text="Incluir saldo de cuentas de ahorro" VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Disponible -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Dinero disponible al final del período" Style="{StaticResource Muted}" />
+                        <Label Text="{Binding AvailableTotal}" FontSize="30" FontFamily="OpenSansSemibold" TextColor="{StaticResource Positive}">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsNegative}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource Negative}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                        <Label Text="{Binding RateText}" Style="{StaticResource Muted}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Desglose -->
+                <Border Style="{StaticResource Card}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="12">
+                        <Label Grid.Column="1" Text="Pesos" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+                        <Label Grid.Column="2" Text="Dólares" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="1" Text="Ahorros" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding DopSavings}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="1" Grid.Column="2" Text="{Binding UsdSavings}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="2" Text="+ Ingresos" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="2" Grid.Column="1" Text="{Binding DopIncomes}" TextColor="{StaticResource Positive}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="2" Grid.Column="2" Text="{Binding UsdIncomes}" TextColor="{StaticResource Positive}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="3" Text="− Gastos recurrentes" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="3" Grid.Column="1" Text="{Binding DopExpenses}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="3" Grid.Column="2" Text="{Binding UsdExpenses}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="4" Text="− Cuotas de préstamos" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="4" Grid.Column="1" Text="{Binding DopLoans}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="4" Grid.Column="2" Text="{Binding UsdLoans}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="5" Text="− Pagos de tarjetas" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="5" Grid.Column="1" Text="{Binding DopCards}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="5" Grid.Column="2" Text="{Binding UsdCards}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="6" Text="= Disponible" Style="{StaticResource Strong}" />
+                        <Label Grid.Row="6" Grid.Column="1" Text="{Binding DopAvailable}" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="6" Grid.Column="2" Text="{Binding UsdAvailable}" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Deudas actuales" Style="{StaticResource Strong}" />
+                        <Label Text="{Binding Debts}" />
+                        <Label Text="{Binding MonthlyFlow}" Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label Text="Movimientos planificados" Style="{StaticResource SectionTitle}" />
+            </VerticalStackLayout>
+        </CollectionView.Header>
+
+        <CollectionView.EmptyView>
+            <Label Text="No hay movimientos en este período. Registre ingresos, gastos, préstamos o tarjetas." Style="{StaticResource Muted}" HorizontalTextAlignment="Center" Margin="16,20" />
+        </CollectionView.EmptyView>
+
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="services:PlannedMovement">
+                <Grid Padding="16,6" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Label Text="{Binding DateText}" Style="{StaticResource Muted}" VerticalOptions="Center" />
+                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                        <Label Text="{Binding Concept}" />
+                        <Label Text="{Binding KindText}" FontSize="11" Style="{StaticResource Muted}" />
+                    </VerticalStackLayout>
+                    <Label Grid.Column="2" Text="{Binding AmountText}" FontFamily="OpenSansSemibold" VerticalOptions="Center" TextColor="{StaticResource Negative}">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsIncome}" Value="True">
+                                <Setter Property="TextColor" Value="{StaticResource Positive}" />
+                            </DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+    </CollectionView>
+</views:BasePage>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.RecurringEditPage"
+                x:DataType="vm:RecurringFormViewModel"
+                Title="{Binding Title}">
+    <ScrollView>
+        <VerticalStackLayout Padding="16" Spacing="4" MaximumWidthRequest="720">
+            <Label Text="Descripción" Style="{StaticResource FieldLabel}" />
+            <Entry Text="{Binding Name}" />
+            <Label Text="Categoría" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCategory}" />
+            <Entry Text="{Binding Category}" Placeholder="Ej. Servicios, Comida, Transporte" IsVisible="{Binding ShowCategory}" />
+            <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
+            <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
+            <Label Text="Monto" Style="{StaticResource FieldLabel}" />
+            <Entry Text="{Binding Amount}" Keyboard="Numeric" />
+            <Label Text="Frecuencia" Style="{StaticResource FieldLabel}" />
+            <Picker Title="Frecuencia" ItemsSource="{Binding Frequencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedFrequency}" />
+            <Label Text="{Binding StartDateLabel}" Style="{StaticResource FieldLabel}" />
+            <DatePicker Date="{Binding StartDate}" Format="dd/MM/yyyy" />
+            <Label Text="Día del mes" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay1}" />
+            <Entry Text="{Binding Day1}" Keyboard="Numeric" IsVisible="{Binding ShowDay1}" />
+            <Label Text="Segundo día del mes" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay2}" />
+            <Entry Text="{Binding Day2}" Keyboard="Numeric" IsVisible="{Binding ShowDay2}" />
+            <HorizontalStackLayout Spacing="8" Margin="0,8,0,0">
+                <CheckBox IsChecked="{Binding HasEndDate}" VerticalOptions="Center" />
+                <Label Text="Tiene fecha de finalización" VerticalOptions="Center" />
+            </HorizontalStackLayout>
+            <DatePicker Date="{Binding EndDate}" Format="dd/MM/yyyy" IsVisible="{Binding HasEndDate}" />
+            <HorizontalStackLayout Spacing="8">
+                <CheckBox IsChecked="{Binding IsActive}" VerticalOptions="Center" />
+                <Label Text="Activo" VerticalOptions="Center" />
+            </HorizontalStackLayout>
+
+            <Button Text="Guardar" Command="{Binding SaveCommand}" Margin="0,16,0,0" />
+            <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" Margin="0,8,0,0" />
+        </VerticalStackLayout>
+    </ScrollView>
+</views:BasePage>

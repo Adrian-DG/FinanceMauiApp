@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.SettingsPage"
+                x:DataType="vm:SettingsViewModel"
+                Title="Ajustes y feriados">
+
+    <CollectionView ItemsSource="{Binding Holidays}" SelectionMode="None">
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,12" Spacing="10">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Tasa de cambio (RD$ por US$1)" Style="{StaticResource Strong}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Entry Text="{Binding UsdRate}" Keyboard="Numeric" />
+                            <Button Grid.Column="1" Text="Guardar" Command="{Binding SaveRateCommand}" />
+                        </Grid>
+                        <Label Text="Se usa para consolidar dólares en pesos en el resumen." Style="{StaticResource Muted}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Feriados" Style="{StaticResource Strong}" />
+                        <Label Text="Se excluyen (junto con sábados y domingos) al calcular fechas de corte y pago de tarjetas y cuotas de préstamos." Style="{StaticResource Muted}" />
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <DatePicker Date="{Binding NewHolidayDate}" Format="dd/MM/yyyy" />
+                            <Entry Grid.Column="1" Text="{Binding NewHolidayName}" Placeholder="Nombre del feriado" />
+                            <Button Grid.Column="2" Text="Agregar" Command="{Binding AddHolidayCommand}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,80,*" ColumnSpacing="8">
+                            <Label Text="Cargar feriados de RD del año" VerticalOptions="Center" />
+                            <Entry Grid.Column="1" Text="{Binding Year}" Keyboard="Numeric" />
+                            <Button Grid.Column="2" Text="Cargar" Command="{Binding LoadDefaultsCommand}" Style="{StaticResource SecondaryButton}" HorizontalOptions="Start" />
+                        </Grid>
+                        <HorizontalStackLayout Spacing="8">
+                            <Switch IsToggled="{Binding ShowPast}" VerticalOptions="Center" />
+                            <Label Text="Mostrar feriados pasados" VerticalOptions="Center" />
+                        </HorizontalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </CollectionView.Header>
+
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="models:Holiday">
+                <Grid Padding="16,6" ColumnDefinitions="140,*,Auto" ColumnSpacing="8">
+                    <Label Text="{Binding DateText}" VerticalOptions="Center" />
+                    <Label Grid.Column="1" Text="{Binding Name}" VerticalOptions="Center" />
+                    <Button Grid.Column="2" Text="Eliminar" Style="{StaticResource DangerButton}" Padding="10,4" MinimumHeightRequest="32"
+                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:SettingsViewModel}}, Path=DeleteHolidayCommand, x:DataType=vm:SettingsViewModel}"
+                            CommandParameter="{Binding .}" />
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+
+        <CollectionView.Footer>
+            <Label Text="{Binding DatabasePath, StringFormat='Base de datos: {0}'}" Style="{StaticResource Muted}" FontSize="11" Margin="16,12" />
+        </CollectionView.Footer>
+    </CollectionView>
+</views:BasePage>

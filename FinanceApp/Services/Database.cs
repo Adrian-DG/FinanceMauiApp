@@ -1,0 +1,271 @@
+using FinanceApp.Models;
+using SQLite;
+
+namespace FinanceApp.Services;
+
+/// <summary>Acceso a la base de datos SQLite local.</summary>
+public class Database
+{
+    private const string FileName = "finanzas.db3";
+    private SQLiteAsyncConnection? _connection;
+    private readonly SemaphoreSlim _initLock = new(1, 1);
+
+    public static string DatabasePath => Path.Combine(FileSystem.AppDataDirectory, FileName);
+
+    /// <summary>Se dispara cuando se guardan o eliminan datos (para reprogramar recordatorios).</summary>
+    public event Action? Changed;
+
+    private void RaiseChanged() => Changed?.Invoke();
+
+    private async Task<SQLiteAsyncConnection> GetConnectionAsync()
+    {
+        if (_connection is not null)
+            return _connection;
+
+        await _initLock.WaitAsync();
+        try
+        {
+            if (_connection is not null)
+                return _connection;
+
+            var conn = new SQLiteAsyncConnection(DatabasePath,
+                SQLiteOpenFlags.ReadWrite | SQLiteOpenFlags.Create | SQLiteOpenFlags.SharedCache);
+
+            await conn.CreateTableAsync<Bank>();
+            await conn.CreateTableAsync<SavingsAccount>();
+            await conn.CreateTableAsync<Category>();
+            await conn.CreateTableAsync<AccountMovement>();
+            await conn.CreateTableAsync<SkippedOccurrence>();
+            await conn.CreateTableAsync<CreditCard>();
+            await conn.CreateTableAsync<CardTransaction>();
+            await conn.CreateTableAsync<Loan>();
+            await conn.CreateTableAsync<Income>();
+            await conn.CreateTableAsync<RecurringExpense>();
+            await conn.CreateTableAsync<Holiday>();
+
+            if (await conn.Table<Holiday>().CountAsync() == 0)
+            {
+                var year = DateTime.Today.Year;
+                await conn.InsertAllAsync(HolidayGenerator.DominicanRepublic(year)
+                    .Concat(HolidayGenerator.DominicanRepublic(year + 1)));
+            }
+
+            if (await conn.Table<Category>().CountAsync() == 0)
+                await SeedCategoriesAsync(conn);
+
+            _connection = conn;
+            return conn;
+        }
+        finally
+        {
+            _initLock.Release();
+        }
+    }
+
+    private static async Task SeedCategoriesAsync(SQLiteAsyncConnection conn)
+    {
+        var expense = new Dictionary<string, string[]>
+        {
+            ["Carro"] = ["Gasolina", "Mantenimiento", "Seguro", "Peaje", "Parqueo"],
+            ["Hogar"] = ["Alquiler / Hipoteca", "Luz", "Agua", "Gas", "Internet / Cable", "Teléfono"],
+            ["Comida"] = ["Supermercado", "Restaurantes", "Delivery"],
+            ["Salud"] = ["Seguro médico", "Farmacia", "Consultas"],
+            ["Educación"] = ["Colegiatura", "Libros / Cursos"],
+            ["Entretenimiento"] = ["Suscripciones", "Salidas", "Viajes"],
+            ["Personal"] = ["Ropa", "Cuidado personal", "Regalos"],
+            ["Finanzas"] = ["Comisiones bancarias", "Intereses", "Préstamos"],
+            ["Otros"] = []
+        };
+        var income = new Dictionary<string, string[]>
+        {
+            ["Salario"] = ["Quincena", "Bonificación", "Regalía"],
+            ["Negocio / Freelance"] = [],
+            ["Inversiones"] = ["Intereses", "Dividendos"],
+            ["Otros ingresos"] = []
+        };
+
+        async Task Add(Dictionary<string, string[]> map, CategoryKind kind)
+        {
+            foreach (var (parent, children) in map)
+            {
+                var p = new Category { Name = parent, Kind = kind };
+                await conn.InsertAsync(p);
+                await conn.InsertAllAsync(children.Select(c => new Category { Name = c, Kind = kind, ParentId = p.Id }));
+            }
+        }
+
+        await Add(expense, CategoryKind.Expense);
+        await Add(income, CategoryKind.Income);
+    }
+
+    public async Task<List<T>> GetAllAsync<T>() where T : class, IEntity, new()
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<T>().ToListAsync();
+    }
+
+    public async Task<T?> GetAsync<T>(int id) where T : class, IEntity, new()
+    {
+        if (id == 0) return null;
+        var conn = await GetConnectionAsync();
+        return await conn.FindAsync<T>(id);
+    }
+
+    public async Task SaveAsync<T>(T item) where T : class, IEntity, new()
+    {
+        var conn = await GetConnectionAsync();
+        if (item.Id == 0)
+            await conn.InsertAsync(item);
+        else
+            await conn.UpdateAsync(item);
+        RaiseChanged();
+    }
+
+    public async Task DeleteAsync<T>(T item) where T : class, IEntity, new()
+    {
+        var conn = await GetConnectionAsync();
+        await conn.DeleteAsync(item);
+        RaiseChanged();
+    }
+
+    public async Task<List<CardTransaction>> GetCardTransactionsAsync(int cardId)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<CardTransaction>()
+            .Where(t => t.CreditCardId == cardId)
+            .OrderByDescending(t => t.Date)
+            .ToListAsync();
+    }
+
+    public async Task DeleteCardAsync(CreditCard card)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            c.Execute("DELETE FROM CardTransactions WHERE CreditCardId = ?", card.Id);
+            c.Execute("UPDATE AccountMovements SET CreditCardId = 0, CardTransactionId = 0 WHERE CreditCardId = ?", card.Id);
+            c.Delete(card);
+        });
+        RaiseChanged();
+    }
+
+    /// <summary>
+    /// Guarda un movimiento de cuenta. Si es un pago de tarjeta confirmado, crea/actualiza
+    /// el pago en la tarjeta; si deja de estar confirmado, lo elimina.
+    /// </summary>
+    public async Task SaveMovementAsync(AccountMovement m, Currency accountCurrency)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            var needsCardTx = m.Type == MovementType.CardPayment && m.IsConfirmed && m.CreditCardId != 0;
+            if (needsCardTx)
+            {
+                var tx = m.CardTransactionId != 0 ? c.Find<CardTransaction>(m.CardTransactionId) : null;
+                tx ??= new CardTransaction();
+                tx.CreditCardId = m.CreditCardId;
+                tx.Date = m.Date;
+                tx.Amount = m.Amount;
+                tx.Currency = accountCurrency;
+                tx.Type = TransactionType.Payment;
+                tx.Description = string.IsNullOrWhiteSpace(m.Description) ? "Pago desde cuenta" : m.Description;
+                if (tx.Id == 0) c.Insert(tx); else c.Update(tx);
+                m.CardTransactionId = tx.Id;
+            }
+            else if (m.CardTransactionId != 0)
+            {
+                c.Delete<CardTransaction>(m.CardTransactionId);
+                m.CardTransactionId = 0;
+            }
+
+            if (m.Id == 0) c.Insert(m); else c.Update(m);
+        });
+        RaiseChanged();
+    }
+
+    public async Task DeleteMovementAsync(AccountMovement m)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            if (m.CardTransactionId != 0)
+                c.Delete<CardTransaction>(m.CardTransactionId);
+            c.Delete(m);
+        });
+        RaiseChanged();
+    }
+
+    public async Task DeleteAccountAsync(SavingsAccount account)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            var cardTxIds = c.Query<AccountMovement>("SELECT * FROM AccountMovements WHERE AccountId = ? AND CardTransactionId <> 0", account.Id)
+                .Select(m => m.CardTransactionId).ToList();
+            foreach (var id in cardTxIds)
+                c.Delete<CardTransaction>(id);
+            c.Execute("DELETE FROM AccountMovements WHERE AccountId = ?", account.Id);
+            c.Execute("UPDATE AccountMovements SET ToAccountId = 0 WHERE ToAccountId = ?", account.Id);
+            c.Delete(account);
+        });
+        RaiseChanged();
+    }
+
+    public async Task<int> CountAccountUsageAsync(int accountId)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<AccountMovement>().CountAsync(m => m.AccountId == accountId || m.ToAccountId == accountId);
+    }
+
+    /// <summary>Cuántos registros dependen de un banco (cuentas, tarjetas, préstamos).</summary>
+    public async Task<int> CountBankUsageAsync(int bankId)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<SavingsAccount>().CountAsync(a => a.BankId == bankId)
+             + await conn.Table<CreditCard>().CountAsync(c => c.BankId == bankId)
+             + await conn.Table<Loan>().CountAsync(l => l.BankId == bankId);
+    }
+
+    /// <summary>Elimina una categoría, sus subcategorías y quita la referencia en los registros.</summary>
+    public async Task DeleteCategoryAsync(Category cat)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            var ids = c.Query<Category>("SELECT * FROM Categories WHERE ParentId = ?", cat.Id).Select(x => x.Id).Append(cat.Id).ToList();
+            foreach (var id in ids)
+            {
+                c.Execute("UPDATE AccountMovements SET CategoryId = 0 WHERE CategoryId = ?", id);
+                c.Execute("UPDATE Incomes SET CategoryId = 0 WHERE CategoryId = ?", id);
+                c.Execute("UPDATE RecurringExpenses SET CategoryId = 0 WHERE CategoryId = ?", id);
+                c.Execute("UPDATE CardTransactions SET CategoryId = 0 WHERE CategoryId = ?", id);
+                c.Delete<Category>(id);
+            }
+        });
+        RaiseChanged();
+    }
+
+    /// <summary>Agrega feriados del año indicado que aún no existan (por fecha).</summary>
+    public async Task<int> AddDefaultHolidaysAsync(int year)
+    {
+        var conn = await GetConnectionAsync();
+        var existing = (await conn.Table<Holiday>().ToListAsync()).Select(h => h.Date.Date).ToHashSet();
+        var toAdd = HolidayGenerator.DominicanRepublic(year).Where(h => !existing.Contains(h.Date)).ToList();
+        if (toAdd.Count > 0)
+            await conn.InsertAllAsync(toAdd);
+        RaiseChanged();
+        return toAdd.Count;
+    }
+
+    public async Task<Dictionary<int, string>> GetBankNamesAsync() =>
+        (await GetAllAsync<Bank>()).ToDictionary(b => b.Id, b => b.Name);
+
+    /// <summary>Nombre completo de cada categoría ("Carro › Gasolina").</summary>
+    public async Task<Dictionary<int, string>> GetCategoryNamesAsync()
+    {
+        var cats = await GetAllAsync<Category>();
+        var byId = cats.ToDictionary(c => c.Id);
+        return cats.ToDictionary(c => c.Id,
+            c => c.ParentId != 0 && byId.TryGetValue(c.ParentId, out var p) ? $"{p.Name} › {c.Name}" : c.Name);
+    }
+}

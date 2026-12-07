@@ -1,0 +1,275 @@
+using SQLite;
+
+namespace FinanceApp.Models;
+
+public enum Currency
+{
+    DOP = 0,
+    USD = 1
+}
+
+/// <summary>Frecuencia para ingresos y gastos recurrentes.</summary>
+public enum Frequency
+{
+    Once = 0,        // Una sola vez
+    Weekly = 1,      // Semanal
+    Biweekly = 2,    // Cada 14 días
+    SemiMonthly = 3, // Quincenal (dos días fijos del mes)
+    Monthly = 4,     // Mensual
+    Yearly = 5       // Anual
+}
+
+/// <summary>Qué hacer cuando una fecha cae en fin de semana o feriado.</summary>
+public enum DateAdjustment
+{
+    NextBusinessDay = 0,
+    PreviousBusinessDay = 1
+}
+
+public enum LoanFrequency
+{
+    Monthly = 0,
+    SemiMonthly = 1
+}
+
+/// <summary>Tipo de movimiento de una tarjeta de crédito.</summary>
+public enum TransactionType
+{
+    Charge = 0,  // Consumo
+    Payment = 1  // Pago / abono
+}
+
+public enum AccountType
+{
+    Savings = 0,  // Ahorro
+    Checking = 1, // Corriente
+    Cash = 2      // Efectivo / billetera
+}
+
+public enum CategoryKind
+{
+    Expense = 0,
+    Income = 1
+}
+
+/// <summary>Tipo de movimiento de una cuenta.</summary>
+public enum MovementType
+{
+    Expense = 0,     // Gasto
+    Income = 1,      // Ingreso / depósito
+    Withdrawal = 2,  // Retiro de cajero
+    Transfer = 3,    // Transferencia entre cuentas
+    CardPayment = 4  // Pago de tarjeta de crédito desde la cuenta
+}
+
+/// <summary>Origen programado de un movimiento (para confirmar ocurrencias).</summary>
+public enum RecurringKind
+{
+    None = 0,
+    Income = 1,
+    Expense = 2,
+    Loan = 3,
+    Card = 4
+}
+
+public interface IEntity
+{
+    int Id { get; set; }
+}
+
+public abstract class EntityBase : IEntity
+{
+    [PrimaryKey, AutoIncrement]
+    public int Id { get; set; }
+}
+
+[Table("Banks")]
+public class Bank : EntityBase
+{
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+}
+
+[Table("SavingsAccounts")]
+public class SavingsAccount : EntityBase
+{
+    [Indexed]
+    public int BankId { get; set; }
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    public string? AccountNumber { get; set; }
+    public Currency Currency { get; set; }
+    public AccountType Type { get; set; }
+
+    /// <summary>Saldo inicial de la cuenta (antes de los movimientos registrados).</summary>
+    [Column("Balance")]
+    public decimal OpeningBalance { get; set; }
+
+    public override string ToString() => Name;
+}
+
+[Table("Categories")]
+public class Category : EntityBase
+{
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    /// <summary>0 = categoría principal; si no, Id de la categoría padre.</summary>
+    [Indexed]
+    public int ParentId { get; set; }
+    public CategoryKind Kind { get; set; }
+
+    public override string ToString() => Name;
+}
+
+[Table("AccountMovements")]
+public class AccountMovement : EntityBase
+{
+    [Indexed]
+    public int AccountId { get; set; }
+    public MovementType Type { get; set; }
+    public DateTime Date { get; set; } = DateTime.Today;
+    public decimal Amount { get; set; }
+    /// <summary>Comisión (retiros y transferencias); se descuenta de la cuenta origen.</summary>
+    public decimal Fee { get; set; }
+    public int CategoryId { get; set; }
+    public string Description { get; set; } = string.Empty;
+
+    /// <summary>Cuenta destino (transferencia o retiro hacia efectivo).</summary>
+    public int ToAccountId { get; set; }
+    /// <summary>Monto acreditado en la cuenta destino (si las monedas difieren).</summary>
+    public decimal ToAmount { get; set; }
+
+    /// <summary>Tarjeta pagada (pago de tarjeta) y movimiento generado en la tarjeta.</summary>
+    public int CreditCardId { get; set; }
+    public int CardTransactionId { get; set; }
+
+    /// <summary>false = pendiente / programado (aún no se ha realizado).</summary>
+    public bool IsConfirmed { get; set; } = true;
+
+    public RecurringKind RecurringKind { get; set; }
+    public int RecurringId { get; set; }
+    public DateTime? OccurrenceDate { get; set; }
+}
+
+/// <summary>Ocurrencia de un ingreso/gasto/cuota que el usuario decidió omitir.</summary>
+[Table("SkippedOccurrences")]
+public class SkippedOccurrence : EntityBase
+{
+    public RecurringKind Kind { get; set; }
+    public int ItemId { get; set; }
+    public DateTime Date { get; set; }
+}
+
+[Table("CreditCards")]
+public class CreditCard : EntityBase
+{
+    [Indexed]
+    public int BankId { get; set; }
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    public string? LastFourDigits { get; set; }
+
+    /// <summary>Día del mes en que corta la tarjeta (1-31).</summary>
+    public int CutoffDay { get; set; } = 15;
+    /// <summary>Días después del corte para la fecha límite de pago.</summary>
+    public int PaymentDueDays { get; set; } = 20;
+    public DateAdjustment CutoffAdjustment { get; set; } = DateAdjustment.NextBusinessDay;
+    public DateAdjustment PaymentAdjustment { get; set; } = DateAdjustment.NextBusinessDay;
+
+    public decimal LimitDop { get; set; }
+    public decimal LimitUsd { get; set; }
+
+    /// <summary>Días antes de la fecha de pago para recordar (-1 = sin recordatorio).</summary>
+    public int ReminderDaysBefore { get; set; } = 2;
+
+    public override string ToString() =>
+        string.IsNullOrWhiteSpace(LastFourDigits) ? Name : $"{Name} ****{LastFourDigits}";
+}
+
+[Table("CardTransactions")]
+public class CardTransaction : EntityBase
+{
+    [Indexed]
+    public int CreditCardId { get; set; }
+    public DateTime Date { get; set; } = DateTime.Today;
+    public string Description { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public Currency Currency { get; set; }
+    public TransactionType Type { get; set; }
+    public int CategoryId { get; set; }
+}
+
+[Table("Loans")]
+public class Loan : EntityBase
+{
+    public int BankId { get; set; }
+    /// <summary>Cuenta desde la que se pagan las cuotas.</summary>
+    public int AccountId { get; set; }
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    public Currency Currency { get; set; }
+    public decimal Principal { get; set; }
+    /// <summary>Tasa de interés anual en porcentaje (ej. 14.5).</summary>
+    public decimal AnnualRate { get; set; }
+    public int TermMonths { get; set; } = 12;
+    public DateTime StartDate { get; set; } = DateTime.Today;
+    public LoanFrequency Frequency { get; set; } = LoanFrequency.Monthly;
+    /// <summary>Día de pago (1-31).</summary>
+    public int PaymentDay { get; set; } = 15;
+    /// <summary>Segundo día de pago para préstamos quincenales.</summary>
+    public int SecondPaymentDay { get; set; } = 30;
+    public int ReminderDaysBefore { get; set; } = 2;
+}
+
+/// <summary>Base común para ingresos y gastos recurrentes.</summary>
+public abstract class RecurringItem : EntityBase
+{
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public Currency Currency { get; set; }
+    public Frequency Frequency { get; set; } = Frequency.Monthly;
+    /// <summary>Fecha de inicio / fecha ancla (y fecha única si es "Una vez").</summary>
+    public DateTime StartDate { get; set; } = DateTime.Today;
+    public DateTime? EndDate { get; set; }
+    /// <summary>Día del mes (mensual / primer día quincenal).</summary>
+    public int Day1 { get; set; } = 15;
+    /// <summary>Segundo día del mes (quincenal).</summary>
+    public int Day2 { get; set; } = 30;
+    public bool IsActive { get; set; } = true;
+
+    /// <summary>Cuenta asociada (donde entra el ingreso o de donde sale el gasto).</summary>
+    public int AccountId { get; set; }
+    public int CategoryId { get; set; }
+    /// <summary>Días antes para recordar (-1 = sin recordatorio).</summary>
+    public int ReminderDaysBefore { get; set; } = 1;
+
+    [Ignore]
+    public abstract RecurringKind Kind { get; }
+}
+
+[Table("Incomes")]
+public class Income : RecurringItem
+{
+    [Ignore]
+    public override RecurringKind Kind => RecurringKind.Income;
+}
+
+[Table("RecurringExpenses")]
+public class RecurringExpense : RecurringItem
+{
+    [Ignore]
+    public override RecurringKind Kind => RecurringKind.Expense;
+}
+
+[Table("Holidays")]
+public class Holiday : EntityBase
+{
+    [Indexed]
+    public DateTime Date { get; set; }
+    public string Name { get; set; } = string.Empty;
+
+    [Ignore]
+    public string DateText => Date.ToString("ddd dd/MM/yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO"));
+}

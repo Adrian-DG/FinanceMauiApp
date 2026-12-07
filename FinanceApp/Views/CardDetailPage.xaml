@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.CardDetailPage"
+                x:DataType="vm:CardDetailViewModel"
+                Title="{Binding Title}">
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Editar" Command="{Binding EditCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <CollectionView ItemsSource="{Binding Transactions}" SelectionMode="None">
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,12" Spacing="10">
+                <Label Text="{Binding CardName}" FontSize="20" FontFamily="OpenSansSemibold" />
+                <Label Text="{Binding BankName}" Style="{StaticResource Muted}" />
+
+                <Border Style="{StaticResource Card}">
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="8">
+                        <Label Text="Último corte" Style="{StaticResource Muted}" />
+                        <Label Grid.Column="1" Text="{Binding LastCutoff}" />
+                        <Label Grid.Row="1" Text="Pago del último corte" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding LastPayment}" FontFamily="OpenSansSemibold" />
+                        <Label Grid.Row="2" Text="Próximo corte" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="2" Grid.Column="1" Text="{Binding NextCutoff}" />
+                        <Label Grid.Row="3" Text="Pago del próximo corte" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="3" Grid.Column="1" Text="{Binding NextPayment}" />
+                    </Grid>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="12">
+                        <Label Grid.Column="1" Text="Pesos" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+                        <Label Grid.Column="2" Text="Dólares" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="1" Text="Saldo actual" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding DopCurrent}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="1" Grid.Column="2" Text="{Binding UsdCurrent}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="2" Text="Saldo al corte" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="2" Grid.Column="1" Text="{Binding DopAtCutoff}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="2" Grid.Column="2" Text="{Binding UsdAtCutoff}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="3" Text="Pendiente del corte" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="3" Grid.Column="1" Text="{Binding DopPending}" TextColor="{StaticResource Negative}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="3" Grid.Column="2" Text="{Binding UsdPending}" TextColor="{StaticResource Negative}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="4" Text="Disponible" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="4" Grid.Column="1" Text="{Binding DopAvailable}" TextColor="{StaticResource Positive}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="4" Grid.Column="2" Text="{Binding UsdAvailable}" TextColor="{StaticResource Positive}" HorizontalTextAlignment="End" />
+                    </Grid>
+                </Border>
+
+                <Grid ColumnDefinitions="*,Auto">
+                    <Label Text="Movimientos" Style="{StaticResource SectionTitle}" VerticalOptions="Center" />
+                    <Button Grid.Column="1" Text="+ Movimiento" Command="{Binding AddTransactionCommand}" />
+                </Grid>
+            </VerticalStackLayout>
+        </CollectionView.Header>
+
+        <CollectionView.EmptyView>
+            <Label Text="Sin movimientos. Agregue consumos y pagos para calcular los saldos." Style="{StaticResource Muted}" HorizontalTextAlignment="Center" Margin="16,20" />
+        </CollectionView.EmptyView>
+
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="vm:TransactionRow">
+                <Grid Padding="16,8" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CardDetailViewModel}}, Path=OpenTransactionCommand, x:DataType=vm:CardDetailViewModel}"
+                                              CommandParameter="{Binding .}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{Binding DateText}" Style="{StaticResource Muted}" VerticalOptions="Center" />
+                    <Label Grid.Column="1" Text="{Binding Description}" VerticalOptions="Center" />
+                    <Label Grid.Column="2" Text="{Binding AmountText}" FontFamily="OpenSansSemibold" VerticalOptions="Center">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding IsPayment}" Value="True">
+                                <Setter Property="TextColor" Value="{StaticResource Positive}" />
+                            </DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+    </CollectionView>
+</views:BasePage>

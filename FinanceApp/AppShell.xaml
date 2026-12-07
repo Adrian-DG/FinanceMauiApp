@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Shell
+    x:Class="FinanceApp.AppShell"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:views="clr-namespace:FinanceApp.Views"
+    Title="Mis Finanzas"
+    FlyoutBehavior="Flyout">
+
+    <Shell.FlyoutHeader>
+        <Label Text="Mis Finanzas" FontSize="22" FontFamily="OpenSansSemibold" Padding="20,24,20,12" />
+    </Shell.FlyoutHeader>
+
+    <FlyoutItem Title="Resumen">
+        <ShellContent ContentTemplate="{DataTemplate views:DashboardPage}" Route="dashboard" />
+    </FlyoutItem>
+    <FlyoutItem Title="Cuentas de ahorro">
+        <ShellContent Title="Cuentas de ahorro" ContentTemplate="{DataTemplate views:AccountsPage}" Route="accounts" />
+    </FlyoutItem>
+    <FlyoutItem Title="Tarjetas de crédito">
+        <ShellContent Title="Tarjetas de crédito" ContentTemplate="{DataTemplate views:CardsPage}" Route="cards" />
+    </FlyoutItem>
+    <FlyoutItem Title="Préstamos">
+        <ShellContent Title="Préstamos" ContentTemplate="{DataTemplate views:LoansPage}" Route="loans" />
+    </FlyoutItem>
+    <FlyoutItem Title="Ingresos">
+        <ShellContent Title="Ingresos" ContentTemplate="{DataTemplate views:IncomesPage}" Route="incomes" />
+    </FlyoutItem>
+    <FlyoutItem Title="Gastos recurrentes">
+        <ShellContent Title="Gastos recurrentes" ContentTemplate="{DataTemplate views:ExpensesPage}" Route="expenses" />
+    </FlyoutItem>
+    <FlyoutItem Title="Bancos">
+        <ShellContent Title="Bancos" ContentTemplate="{DataTemplate views:BanksPage}" Route="banks" />
+    </FlyoutItem>
+    <FlyoutItem Title="Ajustes y feriados">
+        <ShellContent ContentTemplate="{DataTemplate views:SettingsPage}" Route="settings" />
+    </FlyoutItem>
+</Shell>

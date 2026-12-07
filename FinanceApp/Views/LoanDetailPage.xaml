@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.LoanDetailPage"
+                x:DataType="vm:LoanDetailViewModel"
+                Title="{Binding Title}">
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Editar" Command="{Binding EditCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <CollectionView ItemsSource="{Binding Schedule}" SelectionMode="None">
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,12" Spacing="10">
+                <Label Text="{Binding Summary}" Style="{StaticResource Muted}" />
+                <Border Style="{StaticResource Card}">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+                        <Label Text="Cuota" Style="{StaticResource Muted}" />
+                        <Label Grid.Column="1" Text="{Binding Payment}" Style="{StaticResource Strong}" />
+                        <Label Grid.Row="1" Text="Balance pendiente (estimado)" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding Balance}" Style="{StaticResource Strong}" />
+                        <Label Grid.Row="2" Text="Próximo pago" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="2" Grid.Column="1" Text="{Binding NextPayment}" />
+                    </Grid>
+                </Border>
+                <Label Text="{Binding Totals}" Style="{StaticResource Muted}" />
+                <Label Text="Tabla de amortización" Style="{StaticResource SectionTitle}" />
+                <Grid ColumnDefinitions="30,*,*,*,*,*" ColumnSpacing="6">
+                    <Label Text="#" Style="{StaticResource Muted}" />
+                    <Label Grid.Column="1" Text="Fecha" Style="{StaticResource Muted}" />
+                    <Label Grid.Column="2" Text="Cuota" Style="{StaticResource Muted}" HorizontalTextAlignment="End" />
+                    <Label Grid.Column="3" Text="Interés" Style="{StaticResource Muted}" HorizontalTextAlignment="End" />
+                    <Label Grid.Column="4" Text="Capital" Style="{StaticResource Muted}" HorizontalTextAlignment="End" />
+                    <Label Grid.Column="5" Text="Balance" Style="{StaticResource Muted}" HorizontalTextAlignment="End" />
+                </Grid>
+            </VerticalStackLayout>
+        </CollectionView.Header>
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="vm:AmortizationRowView">
+                <Grid Padding="16,4" ColumnDefinitions="30,*,*,*,*,*" ColumnSpacing="6" Opacity="{Binding Opacity}">
+                    <Label Text="{Binding Number}" FontSize="12" />
+                    <Label Grid.Column="1" Text="{Binding Date}" FontSize="12" />
+                    <Label Grid.Column="2" Text="{Binding Payment}" FontSize="12" HorizontalTextAlignment="End" />
+                    <Label Grid.Column="3" Text="{Binding Interest}" FontSize="12" HorizontalTextAlignment="End" />
+                    <Label Grid.Column="4" Text="{Binding Principal}" FontSize="12" HorizontalTextAlignment="End" />
+                    <Label Grid.Column="5" Text="{Binding Balance}" FontSize="12" HorizontalTextAlignment="End" />
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+    </CollectionView>
+</views:BasePage>
