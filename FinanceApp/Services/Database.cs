@@ -126,12 +126,18 @@ public class Database
             await conn.CreateTableAsync<Holiday>();
             await conn.CreateTableAsync<Debt>();
             await conn.CreateTableAsync<Investment>();
-            // Columnas nuevas: los registros que ya existían quedan en NULL; darles el valor por defecto.
-            await conn.ExecuteAsync("UPDATE Investments SET MaturityReminderDays = 7 WHERE MaturityReminderDays IS NULL");
-            await conn.ExecuteAsync("UPDATE Investments SET ValuationReminderDays = 30 WHERE ValuationReminderDays IS NULL");
             await conn.CreateTableAsync<InvestmentEntry>();
             await conn.CreateTableAsync<Budget>();
             await conn.CreateTableAsync<SavingsGoal>();
+
+            // Valores por defecto de columnas nuevas en registros que ya existían (ver DatabaseMigrations).
+            var applied = await Task.Run(() =>
+            {
+                var c = conn.GetConnection();
+                using (c.Lock()) return DatabaseMigrations.Apply(c);
+            });
+            if (applied.Count > 0)
+                System.Diagnostics.Debug.WriteLine($"Migraciones aplicadas: {string.Join(", ", applied)}");
 
             await EnsureHolidaysAsync(conn);
 
