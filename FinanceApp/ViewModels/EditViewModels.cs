@@ -323,6 +323,13 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
     }
 }
 
+/// <summary>Fila de un cambio de tasa en el formulario del préstamo.</summary>
+public class RateChangeRow(LoanRateChange change)
+{
+    public LoanRateChange Change { get; } = change;
+    public string Text => $"Desde el mes {Change.FromMonth}: {Change.AnnualRate:0.##}% anual";
+}
+
 public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db)
 {
     private Loan _item = new();
@@ -346,9 +353,99 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
     [ObservableProperty] public partial bool IsSemiMonthly { get; set; }
     [ObservableProperty] public partial string Preview { get; set; } = string.Empty;
 
+    // Datos conocidos: tasa (se calcula la cuota) o cuota (se calcula la tasa)
+    private const int ModeRate = 0, ModePayment = 1;
+    public ObservableCollection<ChipOption> InputModes { get; } =
+    [
+        new(ModeRate, "Conozco la tasa"),
+        new(ModePayment, "Conozco la cuota")
+    ];
+    [ObservableProperty] public partial bool IsPaymentMode { get; set; }
+    public bool IsRateMode => !IsPaymentMode;
+    [ObservableProperty] public partial string KnownPayment { get; set; } = string.Empty;
+
+    /// <summary>Cuotas ya pagadas (préstamos que ya tienen tiempo). Vacío = no indicado.</summary>
+    [ObservableProperty] public partial string PaidInstallments { get; set; } = string.Empty;
+
+    private BusinessCalendar _calendar = new([]);
+
+    partial void OnIsPaymentModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsRateMode));
+        foreach (var m in InputModes)
+            m.IsSelected = m.Value == (value ? ModePayment : ModeRate);
+    }
+
+    [RelayCommand]
+    private void SelectInputMode(ChipOption? chip)
+    {
+        if (chip is null) return;
+        var toPayment = chip.Value == ModePayment;
+        if (toPayment == IsPaymentMode) return;
+        // Al cambiar de modo, rellenar el dato que pasa a ser conocido con el valor calculado.
+        var temp = new Loan();
+        Apply(temp);
+        if (toPayment && string.IsNullOrWhiteSpace(KnownPayment) && temp.Principal > 0 && Parse.TryDecimal(AnnualRate, out _))
+            KnownPayment = Parse.Text(LoanCalculator.Payment(temp));
+        else if (!toPayment && IsPaymentMode && temp.Principal > 0 && ComputedRate(temp) is { } r)
+            AnnualRate = Parse.Text(r);
+        IsPaymentMode = toPayment;
+        CalculatePreview();
+    }
+
+    /// <summary>Tasa calculada desde la cuota indicada (modo "conozco la cuota").</summary>
+    private decimal? ComputedRate(Loan l) =>
+        Parse.TryDecimal(KnownPayment, out var pay)
+            ? LoanCalculator.AnnualRateForPayment(l.Principal, pay, LoanCalculator.Installments(l), l.Frequency)
+            : null;
+
+    // Tasa variable: tramos "a partir del mes N, tasa X%"
+    public ObservableCollection<RateChangeRow> RateChanges { get; } = [];
+    [ObservableProperty] public partial string NewChangeMonth { get; set; } = string.Empty;
+    [ObservableProperty] public partial string NewChangeRate { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasRateChanges { get; set; }
+
     protected override string AfterDeleteRoute => IsExisting ? "../.." : "..";
 
     partial void OnSelectedFrequencyChanged(PickerOption? value) => IsSemiMonthly = value?.Value == (int)LoanFrequency.SemiMonthly;
+
+    private void SetRateChanges(IEnumerable<LoanRateChange> changes)
+    {
+        RateChanges.Clear();
+        foreach (var c in changes.OrderBy(c => c.FromMonth))
+            RateChanges.Add(new RateChangeRow(c));
+        HasRateChanges = RateChanges.Count > 0;
+    }
+
+    [RelayCommand]
+    private async Task AddRateChange()
+    {
+        var term = Parse.Int(TermMonths);
+        var month = Parse.Int(NewChangeMonth);
+        if (month < 2 || (term > 0 && month > term))
+        {
+            await AlertAsync($"Indique el mes desde el que cambia la tasa (entre 2 y {Math.Max(2, term)}). "
+                             + "Ej.: si los primeros 36 meses son a una tasa, el cambio es a partir del mes 37.");
+            return;
+        }
+        if (!Parse.TryDecimal(NewChangeRate, out var rate) || rate < 0)
+        {
+            await AlertAsync("Indique la nueva tasa anual (%).");
+            return;
+        }
+        var list = RateChanges.Select(r => r.Change).Where(c => c.FromMonth != month).Append(new LoanRateChange(month, rate));
+        SetRateChanges(list);
+        NewChangeMonth = NewChangeRate = string.Empty;
+        CalculatePreview();
+    }
+
+    [RelayCommand]
+    private void RemoveRateChange(RateChangeRow? row)
+    {
+        if (row is null) return;
+        SetRateChanges(RateChanges.Select(r => r.Change).Where(c => c != row.Change).ToList());
+        CalculatePreview();
+    }
 
     protected override async Task LoadItemAsync()
     {
@@ -369,6 +466,13 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         SelectedFrequency = Options.Find(Frequencies, (int)_item.Frequency);
         PaymentDay = _item.PaymentDay.ToString();
         SecondPaymentDay = _item.SecondPaymentDay.ToString();
+        SetRateChanges(LoanCalculator.RateChanges(_item));
+        NewChangeMonth = NewChangeRate = string.Empty;
+        PaidInstallments = _item.PaidInstallments?.ToString() ?? string.Empty;
+        KnownPayment = string.Empty;
+        IsPaymentMode = false;
+        OnIsPaymentModeChanged(false);
+        _calendar = new BusinessCalendar(await Db.GetAllAsync<Holiday>());
         CalculatePreview();
     }
 
@@ -377,14 +481,17 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         l.Name = Name.Trim();
         l.Currency = (Currency)(SelectedCurrency?.Value ?? 0);
         l.Principal = Parse.Decimal(Principal);
-        l.AnnualRate = Parse.Decimal(AnnualRate);
         l.TermMonths = Math.Max(1, Parse.Int(TermMonths, 12));
         l.StartDate = StartDate.Date;
         l.Frequency = (LoanFrequency)(SelectedFrequency?.Value ?? 0);
+        // Con la cuota conocida, la tasa se deduce de monto, cuota y plazo.
+        l.AnnualRate = IsPaymentMode ? ComputedRate(l) ?? 0 : Parse.Decimal(AnnualRate);
+        l.PaidInstallments = string.IsNullOrWhiteSpace(PaidInstallments) ? null : Math.Max(0, Parse.Int(PaidInstallments));
         l.PaymentDay = Math.Clamp(Parse.Int(PaymentDay, 15), 1, 31);
         l.SecondPaymentDay = Math.Clamp(Parse.Int(SecondPaymentDay, 30), 1, 31);
         l.AccountId = SelectedAccount?.Id ?? 0;
         l.ReminderDaysBefore = SelectedReminder?.Value ?? -1;
+        l.RateChanges = LoanCalculator.FormatRateChanges(RateChanges.Select(r => r.Change));
     }
 
     [RelayCommand]
@@ -394,23 +501,75 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         Apply(temp);
         if (temp.Principal <= 0)
         {
-            Preview = "Indique monto, tasa y plazo para calcular la cuota.";
+            Preview = IsPaymentMode
+                ? "Indique monto, cuota y plazo para calcular la tasa."
+                : "Indique monto, tasa y plazo para calcular la cuota.";
             return;
         }
-        var payment = LoanCalculator.Payment(temp);
-        var n = LoanCalculator.Installments(temp);
-        var total = payment * n;
-        Preview = $"Cuota: {Money.Format(payment, temp.Currency)} × {n} pagos\n"
-                + $"Total a pagar: {Money.Format(total, temp.Currency)}\n"
-                + $"Intereses: {Money.Format(total - temp.Principal, temp.Currency)}";
+        var c = temp.Currency;
+        var sb = new System.Text.StringBuilder();
+        if (IsPaymentMode)
+        {
+            if (!Parse.TryDecimal(KnownPayment, out var pay) || pay <= 0)
+            {
+                Preview = "Indique la cuota que paga.";
+                return;
+            }
+            if (ComputedRate(temp) is not { } rate)
+            {
+                Preview = $"Con una cuota de {Money.Format(pay, c)} no se cubre el monto en {LoanCalculator.Installments(temp)} pagos. Revise los datos.";
+                return;
+            }
+            sb.AppendLine($"Tasa calculada: {rate:0.####}% anual");
+        }
+
+        var schedule = LoanCalculator.Schedule(temp, _calendar);
+        var n = schedule.Count;
+        var total = schedule.Sum(r => r.Payment);
+        var periods = LoanCalculator.RatePeriods(temp, schedule);
+        sb.AppendLine(periods.Count <= 1
+            ? $"Cuota: {Money.Format(LoanCalculator.Payment(temp), c)} × {n} pagos"
+            : string.Join("\n", periods.Select(p =>
+                $"Meses {p.FromMonth}–{p.ToMonth} al {p.AnnualRate:0.##}%: cuota {Money.Format(p.Payment, c)}")));
+        sb.AppendLine($"Total a pagar: {Money.Format(total, c)}");
+        sb.Append($"Intereses: {Money.Format(total - temp.Principal, c)}");
+
+        // Préstamo con tiempo: cuotas pagadas, balance y próxima cuota.
+        if (temp.PaidInstallments is { } k && k > 0 && k <= n)
+        {
+            sb.AppendLine().AppendLine();
+            sb.AppendLine($"Pagadas: {k} de {n} cuotas · Balance pendiente: {Money.Format(LoanCalculator.CurrentBalance(schedule, temp), c)}");
+            if (k == n)
+                sb.Append("El préstamo quedaría saldado.");
+            else
+            {
+                var next = schedule[k];
+                sb.Append($"Próxima: cuota {next.Number} el {Money.Date(next.Date)} por {Money.Format(next.Payment, c)}");
+                if (next.Date < DateTime.Today.AddDays(-PlanningService.LookbackDays))
+                    sb.Append($"\n⚠ Según la fecha de desembolso, esa cuota venció hace más de un mes. Verifique la fecha o el número de cuotas pagadas.");
+            }
+        }
+        Preview = sb.ToString();
     }
 
     protected override string? Validate()
     {
         if (string.IsNullOrWhiteSpace(Name)) return "Indique un nombre para el préstamo.";
         if (!Parse.TryDecimal(Principal, out var p) || p <= 0) return "Indique el monto del préstamo.";
-        if (!Parse.TryDecimal(AnnualRate, out var r) || r < 0) return "Indique la tasa de interés anual.";
         if (Parse.Int(TermMonths) <= 0) return "Indique el plazo en meses.";
+        var temp = new Loan();
+        Apply(temp);
+        if (IsPaymentMode)
+        {
+            if (!Parse.TryDecimal(KnownPayment, out var pay) || pay <= 0) return "Indique la cuota que paga.";
+            if (ComputedRate(temp) is null) return "La cuota indicada no alcanza para pagar el monto en el plazo. Revise monto, cuota y plazo.";
+        }
+        else if (!Parse.TryDecimal(AnnualRate, out var r) || r < 0) return "Indique la tasa de interés anual.";
+        if (!string.IsNullOrWhiteSpace(PaidInstallments)
+            && (!int.TryParse(PaidInstallments.Trim(), out var paid) || paid < 0 || paid > LoanCalculator.Installments(temp)))
+            return $"Las cuotas pagadas deben estar entre 0 y {LoanCalculator.Installments(temp)}.";
+        if (RateChanges.FirstOrDefault(rc => rc.Change.FromMonth > Parse.Int(TermMonths)) is { } beyond)
+            return $"El cambio de tasa del mes {beyond.Change.FromMonth} supera el plazo de {Parse.Int(TermMonths)} meses. Quítelo o ajuste el plazo.";
         if (Parse.Int(PaymentDay) is < 1 or > 31) return "El día de pago debe estar entre 1 y 31.";
         if (SelectedAccount?.Account is { } acc && acc.Currency != (Currency)(SelectedCurrency?.Value ?? 0))
             return "La cuenta de pago debe estar en la misma moneda que el préstamo.";

@@ -91,10 +91,11 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
         row is null ? Task.CompletedTask : GoToAsync($"{Routes.TransactionEdit}?id={row.Id}&cardId={_id}");
 }
 
-public class AmortizationRowView(AmortizationRow row, Currency currency)
+public class AmortizationRowView(AmortizationRow row, Currency currency, bool showRate = false)
 {
     public string Number => row.Number.ToString();
-    public string Date => Money.ShortDate(row.Date);
+    /// <summary>Fecha (y tasa aplicada, si el préstamo tiene tasa variable).</summary>
+    public string Date => showRate ? $"{Money.ShortDate(row.Date)} · {row.AnnualRate:0.##}%" : Money.ShortDate(row.Date);
     public string Payment => Money.Format(row.Payment, currency);
     public string Interest => Money.Format(row.Interest, currency);
     public string Principal => Money.Format(row.Principal, currency);
@@ -115,33 +116,40 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
     [ObservableProperty] public partial string NextPayment { get; set; } = string.Empty;
     [ObservableProperty] public partial string Totals { get; set; } = string.Empty;
     [ObservableProperty] public partial string PaidFrom { get; set; } = string.Empty;
+    [ObservableProperty] public partial string PaidNote { get; set; } = string.Empty;
 
     public void ApplyQueryAttributes(IDictionary<string, object> query) =>
-        _id = query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
+        _id =query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
 
     public override async Task LoadAsync()
     {
         var loan = await db.GetAsync<Loan>(_id);
         if (loan is null) return;
         var bank = loan.BankId == 0 ? null : await db.GetAsync<Bank>(loan.BankId);
-        var schedule = LoanCalculator.Schedule(loan, await planning.GetCalendarAsync(), await planning.GetLoanPaidPredicateAsync(loan.Id));
+        var schedule = LoanCalculator.Schedule(loan, await planning.GetCalendarAsync(), await planning.GetLoanPaidPredicateAsync(loan));
         var c = loan.Currency;
 
         Title = loan.Name;
         var freq = loan.Frequency == LoanFrequency.SemiMonthly ? $"quincenal (días {loan.PaymentDay} y {loan.SecondPaymentDay})" : $"mensual (día {loan.PaymentDay})";
-        Summary = $"{bank?.Name ?? "Sin banco"} · {Money.Format(loan.Principal, c)} al {loan.AnnualRate:0.##}% anual · {loan.TermMonths} meses · pago {freq}";
-        Payment = Money.Format(LoanCalculator.Payment(loan), c);
+        Summary = $"{bank?.Name ?? "Sin banco"} · {Money.Format(loan.Principal, c)} al {LoanCalculator.RateSummary(loan)} anual · {loan.TermMonths} meses · pago {freq}";
+        // Con tasa variable la cuota cambia: mostrar la de la próxima cuota pendiente.
+        Payment = Money.Format(LoanCalculator.CurrentPayment(schedule, loan), c);
+        var showRate = LoanCalculator.HasVariableRate(loan);
         Balance = Money.Format(LoanCalculator.CurrentBalance(schedule, loan), c);
         var next = schedule.FirstOrDefault(r => !r.IsPaid);
         NextPayment = next is null ? "Préstamo saldado" : $"{Money.Date(next.Date)} (cuota {next.Number} de {schedule.Count})";
         var account = await db.GetAsync<SavingsAccount>(loan.AccountId);
         PaidFrom = account is null ? "Sin cuenta de pago asignada" : $"Se paga desde: {account.Name}";
+        PaidNote = "Las cuotas se confirman desde Inicio › Por confirmar. " + (loan.PaidInstallments is { } k and > 0
+            ? $"Las cuotas 1 a {k} se registraron como pagadas al crear el préstamo."
+            : loan.PaidInstallments is 0 ? "Se registró sin cuotas pagadas."
+            : "Las cuotas anteriores al último mes se consideran pagadas.");
         var totalInterest = schedule.Sum(r => r.Interest);
         Totals = $"Total intereses: {Money.Format(totalInterest, c)} · Total a pagar: {Money.Format(schedule.Sum(r => r.Payment), c)}";
 
         Schedule.Clear();
         foreach (var r in schedule)
-            Schedule.Add(new AmortizationRowView(r, c));
+            Schedule.Add(new AmortizationRowView(r, c, showRate));
     }
 
     [RelayCommand]

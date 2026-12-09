@@ -27,7 +27,7 @@
                 </Border>
                 <Label Text="{Binding PaidFrom}" Style="{StaticResource Muted}" />
                 <Label Text="{Binding Totals}" Style="{StaticResource Muted}" />
-                <Label Text="Las cuotas se confirman desde Inicio › Por confirmar. Las cuotas anteriores al último mes se consideran pagadas." Style="{StaticResource Muted}" FontSize="12" />
+                <Label Text="{Binding PaidNote}" Style="{StaticResource Muted}" FontSize="12" />
                 <Label Text="Tabla de amortización" Style="{StaticResource SectionTitle}" />
             </VerticalStackLayout>
         </CollectionView.Header>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using FinanceApp.Models;
 
 namespace FinanceApp.Services;
@@ -110,26 +111,124 @@ public record AmortizationRow(int Number, DateTime Date, decimal Payment, decima
 {
     /// <summary>Cuota pagada (confirmada por el usuario o anterior al período de seguimiento).</summary>
     public bool IsPaid { get; init; }
+    /// <summary>Tasa anual (%) aplicada a esta cuota.</summary>
+    public decimal AnnualRate { get; init; }
 }
+
+/// <summary>Nueva tasa anual (%) que rige a partir de un mes del plazo (1 = primer mes).</summary>
+public record LoanRateChange(int FromMonth, decimal AnnualRate);
+
+/// <summary>Tramo del plazo con una misma tasa (para resúmenes).</summary>
+public record LoanRatePeriod(int FromMonth, int ToMonth, decimal AnnualRate, decimal Payment);
 
 public static class LoanCalculator
 {
     public static int Installments(Loan loan) =>
         loan.Frequency == LoanFrequency.SemiMonthly ? loan.TermMonths * 2 : loan.TermMonths;
 
-    public static decimal PeriodRate(Loan loan) =>
-        loan.AnnualRate / 100m / (loan.Frequency == LoanFrequency.SemiMonthly ? 24m : 12m);
+    private static decimal PeriodsPerYear(Loan loan) => loan.Frequency == LoanFrequency.SemiMonthly ? 24m : 12m;
 
-    /// <summary>Cuota fija (sistema francés).</summary>
-    public static decimal Payment(Loan loan)
+    /// <summary>Tasa del período al inicio del préstamo.</summary>
+    public static decimal PeriodRate(Loan loan) => loan.AnnualRate / 100m / PeriodsPerYear(loan);
+
+    // ------------------------------------------------------------ Tasa variable
+
+    /// <summary>Cambios de tasa válidos (mes 2 al plazo), ordenados; si un mes se repite, gana el último.</summary>
+    public static List<LoanRateChange> RateChanges(Loan loan)
     {
-        var n = Installments(loan);
-        if (n <= 0 || loan.Principal <= 0) return 0;
-        var r = (double)PeriodRate(loan);
-        if (r == 0) return Math.Round(loan.Principal / n, 2);
-        var p = (double)loan.Principal * r / (1 - Math.Pow(1 + r, -n));
+        if (string.IsNullOrWhiteSpace(loan.RateChanges)) return [];
+        var result = new Dictionary<int, decimal>();
+        foreach (var part in loan.RateChanges.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var kv = part.Split('=');
+            if (kv.Length == 2
+                && int.TryParse(kv[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var month)
+                && decimal.TryParse(kv[1], NumberStyles.Number, CultureInfo.InvariantCulture, out var rate)
+                && month >= 2 && month <= loan.TermMonths && rate >= 0)
+                result[month] = rate;
+        }
+        return result.OrderBy(x => x.Key).Select(x => new LoanRateChange(x.Key, x.Value)).ToList();
+    }
+
+    public static string? FormatRateChanges(IEnumerable<LoanRateChange> changes)
+    {
+        var text = string.Join(";", changes.OrderBy(c => c.FromMonth)
+            .Select(c => $"{c.FromMonth}={c.AnnualRate.ToString(CultureInfo.InvariantCulture)}"));
+        return text.Length == 0 ? null : text;
+    }
+
+    public static bool HasVariableRate(Loan loan) => RateChanges(loan).Count > 0;
+
+    /// <summary>Texto de la tasa: "18.2%" o "18.2% → 20.5% (mes 37)".</summary>
+    public static string RateSummary(Loan loan) =>
+        string.Join(" → ", RateChanges(loan).Select(c => $"{c.AnnualRate:0.##}% (mes {c.FromMonth})")
+            .Prepend($"{loan.AnnualRate:0.##}%"));
+
+    /// <summary>Mes del plazo (1..TermMonths) al que pertenece una cuota (1..n).</summary>
+    public static int MonthOfInstallment(Loan loan, int installment) =>
+        loan.Frequency == LoanFrequency.SemiMonthly ? (installment + 1) / 2 : installment;
+
+    /// <summary>Primera cuota que corresponde a un mes del plazo.</summary>
+    public static int FirstInstallmentOfMonth(Loan loan, int month) =>
+        loan.Frequency == LoanFrequency.SemiMonthly ? (month - 1) * 2 + 1 : month;
+
+    private static decimal AnnualRateAt(int month, decimal initial, List<LoanRateChange> changes) =>
+        changes.LastOrDefault(c => c.FromMonth <= month)?.AnnualRate ?? initial;
+
+    /// <summary>Tasa anual (%) vigente en una cuota.</summary>
+    public static decimal AnnualRateAt(Loan loan, int installment) =>
+        AnnualRateAt(MonthOfInstallment(loan, installment), loan.AnnualRate, RateChanges(loan));
+
+    // ------------------------------------------------------------ Cuota
+
+    /// <summary>Cuota fija (sistema francés) para un saldo, tasa del período y número de cuotas restantes.</summary>
+    public static decimal Pmt(decimal balance, decimal periodRate, int remaining)
+    {
+        if (remaining <= 0 || balance <= 0) return 0;
+        var r = (double)periodRate;
+        if (r == 0) return Math.Round(balance / remaining, 2);
+        var p = (double)balance * r / (1 - Math.Pow(1 + r, -remaining));
         return Math.Round((decimal)p, 2);
     }
+
+    /// <summary>
+    /// Tasa anual (%) que produce una cuota fija dada (sistema francés), con los decimales justos para reproducirla.
+    /// null si la cuota no alcanza para pagar el monto en el plazo.
+    /// </summary>
+    public static decimal? AnnualRateForPayment(decimal principal, decimal payment, int installments, LoanFrequency frequency)
+    {
+        if (principal <= 0 || payment <= 0 || installments <= 0) return null;
+        var perYear = frequency == LoanFrequency.SemiMonthly ? 24m : 12m;
+        // Sin interés (o la cuota apenas cubre el capital, con redondeo de centavos).
+        if (Pmt(principal, 0, installments) >= payment)
+            return Pmt(principal, 0, installments) == payment ? 0 : null;
+
+        // Bisección sobre la tasa del período: la cuota crece con la tasa.
+        double lo = 0, hi = 1, target = (double)payment, pv = (double)principal;
+        double Calc(double r) => pv * r / (1 - Math.Pow(1 + r, -installments));
+        while (Calc(hi) < target && hi < 100) hi *= 2;
+        for (var i = 0; i < 200; i++)
+        {
+            var mid = (lo + hi) / 2;
+            if (Calc(mid) < target) lo = mid; else hi = mid;
+        }
+        // La tasa más corta (2 a 8 decimales) que reproduce exactamente la cuota indicada.
+        var exact = (decimal)((lo + hi) / 2) * perYear * 100m;
+        for (var d = 2; d <= 8; d++)
+        {
+            var candidate = Math.Round(exact, d);
+            if (Pmt(principal, candidate / 100m / perYear, installments) == payment)
+                return candidate;
+        }
+        return Math.Round(exact, 8);
+    }
+
+    /// <summary>Cuota inicial (con la tasa del primer tramo).</summary>
+    public static decimal Payment(Loan loan) => Pmt(loan.Principal, PeriodRate(loan), Installments(loan));
+
+    /// <summary>Monto de la próxima cuota pendiente (cambia si la tasa varió); la última si está saldado.</summary>
+    public static decimal CurrentPayment(List<AmortizationRow> schedule, Loan loan) =>
+        schedule.FirstOrDefault(r => !r.IsPaid)?.Payment ?? schedule.LastOrDefault()?.Payment ?? Payment(loan);
 
     /// <summary>Fechas de pago: días de pago posteriores a la fecha de inicio, ajustadas a día laborable.</summary>
     public static IEnumerable<DateTime> PaymentDates(Loan loan, BusinessCalendar cal)
@@ -154,26 +253,57 @@ public static class LoanCalculator
         }
     }
 
-    /// <param name="isPaid">Indica si la cuota de una fecha está pagada. Por defecto: fecha anterior a hoy.</param>
-    public static List<AmortizationRow> Schedule(Loan loan, BusinessCalendar cal, Func<DateTime, bool>? isPaid = null)
+    /// <summary>
+    /// Tabla de amortización (sistema francés). Cuando la tasa cambia, la cuota se recalcula con el
+    /// saldo pendiente, la nueva tasa y las cuotas restantes (el plazo no cambia).
+    /// </summary>
+    /// <param name="isPaid">
+    /// Indica si una cuota (número, fecha) está pagada. Por defecto: las primeras
+    /// <see cref="Loan.PaidInstallments"/> si se indicaron; si no, las de fecha anterior a hoy.
+    /// </param>
+    public static List<AmortizationRow> Schedule(Loan loan, BusinessCalendar cal, Func<int, DateTime, bool>? isPaid = null)
     {
-        isPaid ??= d => d.Date < DateTime.Today;
+        isPaid ??= loan.PaidInstallments is { } k ? (n, _) => n <= k : (_, d) => d.Date < DateTime.Today;
         var rows = new List<AmortizationRow>();
-        var payment = Payment(loan);
-        var rate = PeriodRate(loan);
+        var changes = RateChanges(loan);
+        var perYear = PeriodsPerYear(loan);
         var balance = loan.Principal;
         var n = Installments(loan);
+        decimal payment = 0;
+        decimal? currentAnnual = null;
         var i = 0;
         foreach (var date in PaymentDates(loan, cal))
         {
             i++;
+            var annual = AnnualRateAt(MonthOfInstallment(loan, i), loan.AnnualRate, changes);
+            var rate = annual / 100m / perYear;
+            if (currentAnnual != annual)
+            {
+                payment = Pmt(balance, rate, n - i + 1);
+                currentAnnual = annual;
+            }
             var interest = Math.Round(balance * rate, 2);
             var principal = i == n ? balance : payment - interest;
             var pay = i == n ? principal + interest : payment;
             balance -= principal;
-            rows.Add(new AmortizationRow(i, date, pay, interest, principal, Math.Max(0, balance)) { IsPaid = isPaid(date) });
+            rows.Add(new AmortizationRow(i, date, pay, interest, principal, Math.Max(0, balance)) { IsPaid = isPaid(i, date), AnnualRate = annual });
         }
         return rows;
+    }
+
+    /// <summary>Tramos de tasa con su cuota (a partir de una tabla de amortización).</summary>
+    public static List<LoanRatePeriod> RatePeriods(Loan loan, List<AmortizationRow> schedule)
+    {
+        var result = new List<LoanRatePeriod>();
+        foreach (var r in schedule)
+        {
+            var month = MonthOfInstallment(loan, r.Number);
+            if (result.Count > 0 && result[^1].AnnualRate == r.AnnualRate)
+                result[^1] = result[^1] with { ToMonth = month };
+            else
+                result.Add(new LoanRatePeriod(month, month, r.AnnualRate, r.Payment));
+        }
+        return result;
     }
 
     /// <summary>Balance pendiente: capital original menos el capital de las cuotas pagadas.</summary>

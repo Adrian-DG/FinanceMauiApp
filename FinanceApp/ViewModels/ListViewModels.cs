@@ -105,16 +105,17 @@ public class LoansViewModel(Database db, PlanningService planning) : ListViewMod
         var rows = new List<ListRow>();
         foreach (var loan in (await db.GetAllAsync<Loan>()).OrderBy(l => l.Name))
         {
-            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan.Id));
+            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan));
             var balance = LoanCalculator.CurrentBalance(schedule, loan);
             var next = schedule.FirstOrDefault(r => !r.IsPaid);
             rows.Add(new ListRow
             {
                 Id = loan.Id,
                 Title = loan.Name,
-                Subtitle = $"{banks.GetValueOrDefault(loan.BankId, "Sin banco")} · {loan.AnnualRate:0.##}% · {loan.TermMonths} meses\n"
+                Subtitle = $"{banks.GetValueOrDefault(loan.BankId, "Sin banco")} · {(next?.AnnualRate ?? loan.AnnualRate):0.##}%"
+                         + (LoanCalculator.HasVariableRate(loan) ? " (variable)" : "") + $" · {loan.TermMonths} meses\n"
                          + (next is null ? "Saldado" : $"Próxima cuota: {Money.Date(next.Date)}"),
-                Right = Money.Format(LoanCalculator.Payment(loan), loan.Currency),
+                Right = Money.Format(LoanCalculator.CurrentPayment(schedule, loan), loan.Currency),
                 RightDetail = "Balance " + Money.Format(balance, loan.Currency),
                 Badge = next is not null && next.Date < DateTime.Today ? "Cuota vencida" : string.Empty
             });

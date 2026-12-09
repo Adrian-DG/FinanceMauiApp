@@ -175,12 +175,18 @@ public class PlanningService(Database db)
         return handled;
     }
 
-    /// <summary>Fechas de cuotas de préstamo consideradas pagadas (confirmadas, omitidas o anteriores al seguimiento).</summary>
-    public async Task<Func<DateTime, bool>> GetLoanPaidPredicateAsync(int loanId)
+    /// <summary>
+    /// Cuotas de préstamo consideradas pagadas: confirmadas u omitidas, más las primeras
+    /// <see cref="Loan.PaidInstallments"/> si se indicaron al registrarlo (si no, las anteriores al seguimiento).
+    /// </summary>
+    public async Task<Func<int, DateTime, bool>> GetLoanPaidPredicateAsync(Loan loan)
     {
         var handled = await GetHandledAsync(await db.GetAllAsync<AccountMovement>());
         var since = PendingSince;
-        return d => d.Date < since || handled.Contains(Key(RecurringKind.Loan, loanId, d.Date));
+        var loanId = loan.Id;
+        return loan.PaidInstallments is { } k
+            ? (n, d) => n <= k || handled.Contains(Key(RecurringKind.Loan, loanId, d.Date))
+            : (_, d) => d.Date < since || handled.Contains(Key(RecurringKind.Loan, loanId, d.Date));
     }
 
     /// <summary>Todo lo programado y no confirmado entre <paramref name="from"/> y <paramref name="to"/>.</summary>
@@ -242,6 +248,7 @@ public class PlanningService(Database db)
             foreach (var row in LoanCalculator.Schedule(loan, cal))
             {
                 if (row.Date < from || row.Date > to || row.Date < PendingSince) continue;
+                if (loan.PaidInstallments is { } paid && row.Number <= paid) continue; // pagada antes de registrarlo
                 if (handled.Contains(Key(RecurringKind.Loan, loan.Id, row.Date))) continue;
                 items.Add(new ScheduledItem
                 {

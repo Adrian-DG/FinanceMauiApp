@@ -23,12 +23,59 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <Entry Grid.Column="1" Text="{Binding Principal}" Style="{StaticResource AmountEntry}" />
                     </Grid>
-                    <Label Text="Tasa de interés anual (%)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding AnnualRate}" Keyboard="Numeric" />
+                    <Label Text="¿Qué datos conoce?" Style="{StaticResource FieldLabel}" />
+                    <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding InputModes}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ChipOption">
+                                <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LoanEditViewModel}}, Path=SelectInputModeCommand, x:DataType=vm:LoanEditViewModel}"
+                                        CommandParameter="{Binding .}">
+                                    <Button.Triggers>
+                                        <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                            <Setter Property="TextColor" Value="White" />
+                                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                        </DataTrigger>
+                                    </Button.Triggers>
+                                </Button>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </HorizontalStackLayout>
+                    <Label Text="Tasa de interés anual inicial (%)" Style="{StaticResource FieldLabel}" IsVisible="{Binding IsRateMode}" />
+                    <Entry Text="{Binding AnnualRate}" Keyboard="Numeric" IsVisible="{Binding IsRateMode}" />
+                    <Label Text="Cuota que paga (por pago)" Style="{StaticResource FieldLabel}" IsVisible="{Binding IsPaymentMode}" />
+                    <Entry Text="{Binding KnownPayment}" Style="{StaticResource AmountEntry}" IsVisible="{Binding IsPaymentMode}" />
+                    <Label Text="La tasa se calcula a partir del monto, la cuota y el plazo. Use la cuota de capital e intereses (sin seguros ni cargos)." Style="{StaticResource Muted}" FontSize="12" IsVisible="{Binding IsPaymentMode}" />
                     <Label Text="Plazo (meses)" Style="{StaticResource FieldLabel}" />
                     <Entry Text="{Binding TermMonths}" Keyboard="Numeric" />
                     <Label Text="Fecha de desembolso" Style="{StaticResource FieldLabel}" />
                     <DatePicker Date="{Binding StartDate}" Format="dd/MM/yyyy" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Cambios de tasa (opcional)" Style="{StaticResource Strong}" />
+                        <Label Style="{StaticResource Muted}" FontSize="12"
+                               Text="Si la tasa varía durante el plazo, indique desde qué mes rige cada nueva tasa. Ej.: 18.20% los primeros 36 meses → agregue un cambio a partir del mes 37. Si aún no conoce la nueva tasa, déjelo así y agréguela cuando el banco la informe; la cuota se recalcula con el saldo pendiente." />
+                        <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding RateChanges}" IsVisible="{Binding HasRateChanges}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:RateChangeRow">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Label Text="{Binding Text}" VerticalOptions="Center" />
+                                        <Button Grid.Column="1" Text="Quitar" Style="{StaticResource SecondaryButton}" FontSize="12" MinimumHeightRequest="34" Padding="10,4"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LoanEditViewModel}}, Path=RemoveRateChangeCommand, x:DataType=vm:LoanEditViewModel}"
+                                                CommandParameter="{Binding .}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8" RowDefinitions="Auto,Auto">
+                            <Label Text="A partir del mes" Style="{StaticResource FieldLabel}" />
+                            <Label Grid.Column="1" Text="Nueva tasa (%)" Style="{StaticResource FieldLabel}" />
+                            <Entry Grid.Row="1" Text="{Binding NewChangeMonth}" Keyboard="Numeric" Placeholder="Ej. 37" />
+                            <Entry Grid.Row="1" Grid.Column="1" Text="{Binding NewChangeRate}" Keyboard="Numeric" Placeholder="Ej. 20.50" />
+                            <Button Grid.Row="1" Grid.Column="2" Text="Agregar" Command="{Binding AddRateChangeCommand}" Style="{StaticResource SecondaryButton}" />
+                        </Grid>
                     </VerticalStackLayout>
                 </Border>
                 <Border Style="{StaticResource Card}">
@@ -40,11 +87,14 @@
                     <Entry Text="{Binding PaymentDay}" Keyboard="Numeric" />
                     <Label Text="Segundo día de pago" Style="{StaticResource FieldLabel}" IsVisible="{Binding IsSemiMonthly}" />
                     <Entry Text="{Binding SecondPaymentDay}" Keyboard="Numeric" IsVisible="{Binding IsSemiMonthly}" />
+                    <Label Text="Cuotas ya pagadas (si el préstamo ya tiene tiempo)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding PaidInstallments}" Keyboard="Numeric" Placeholder="Ej. 12 (déjelo vacío si es nuevo)" />
+                    <Label Text="Las primeras cuotas indicadas se marcan como pagadas y el balance pendiente se calcula desde ahí. Use la fecha de desembolso original." Style="{StaticResource Muted}" FontSize="12" />
                     <Label Text="Cuenta desde la que paga" Style="{StaticResource FieldLabel}" />
                     <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
                     <Label Text="Recordatorio" Style="{StaticResource FieldLabel}" />
                     <Picker Title="Recordatorio" ItemsSource="{Binding Reminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedReminder}" />
-                    <Button Text="Calcular cuota" Command="{Binding CalculatePreviewCommand}" Style="{StaticResource SecondaryButton}" Margin="0,10,0,0" />
+                    <Button Text="Calcular" Command="{Binding CalculatePreviewCommand}" Style="{StaticResource SecondaryButton}" Margin="0,10,0,0" />
                     <Label Text="{Binding Preview}" Margin="2,8,0,0" />
                     </VerticalStackLayout>
                 </Border>

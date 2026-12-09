@@ -258,6 +258,18 @@ public class Loan : EntityBase
     /// <summary>Segundo día de pago para préstamos quincenales.</summary>
     public int SecondPaymentDay { get; set; } = 30;
     public int ReminderDaysBefore { get; set; } = 2;
+
+    /// <summary>
+    /// Cambios de tasa durante el plazo, como "mes=tasa" separados por ";" (ej. "37=20.5").
+    /// <see cref="AnnualRate"/> aplica desde el mes 1 hasta el primer cambio. Ver LoanCalculator.RateChanges.
+    /// </summary>
+    public string? RateChanges { get; set; }
+
+    /// <summary>
+    /// Cuotas ya pagadas al registrar un préstamo con tiempo (las primeras N se consideran pagadas).
+    /// null = no indicado: se consideran pagadas las cuotas anteriores al período de seguimiento.
+    /// </summary>
+    public int? PaidInstallments { get; set; }
 }
 
 /// <summary>Base común para ingresos y gastos recurrentes.</summary>
