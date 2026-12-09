@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.HealthPage"
+                x:DataType="vm:HealthViewModel"
+                Title="{Binding Title}">
+
+    <ContentPage.Resources>
+        <!-- Lista de recomendaciones reutilizable -->
+        <DataTemplate x:Key="InsightTemplate" x:DataType="vm:InsightView">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Padding="0,6">
+                <Label Text="{Binding Icon}" FontSize="16" VerticalOptions="Start" />
+                <VerticalStackLayout Grid.Column="1" Spacing="2">
+                    <Label Text="{Binding Title}" FontFamily="OpenSansSemibold" TextColor="{Binding Color}" />
+                    <Label Text="{Binding Text}" FontSize="13" />
+                </VerticalStackLayout>
+            </Grid>
+        </DataTemplate>
+    </ContentPage.Resources>
+
+    <RefreshView IsRefreshing="{Binding IsBusy}" Command="{Binding RefreshCommand}">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="720">
+
+                <!-- Puntaje general -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+                            <Border WidthRequest="88" HeightRequest="88" StrokeThickness="4" Stroke="{Binding ScoreColor}" VerticalOptions="Center">
+                                <Border.StrokeShape>
+                                    <Ellipse />
+                                </Border.StrokeShape>
+                                <Label Text="{Binding ScoreText}" FontSize="30" FontFamily="OpenSansSemibold" TextColor="{Binding ScoreColor}"
+                                       HorizontalOptions="Center" VerticalOptions="Center" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="4">
+                                <Label Text="Su salud financiera" Style="{StaticResource Muted}" />
+                                <Label Text="{Binding Label}" FontSize="22" FontFamily="OpenSansSemibold" TextColor="{Binding ScoreColor}" />
+                                <ProgressBar Progress="{Binding Progress}" ProgressColor="{Binding ScoreColor}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                        <Label Text="{Binding Summary}" Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Prioridades -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasPriorities}">
+                    <VerticalStackLayout>
+                        <Label Text="Lo más importante ahora" Style="{StaticResource Strong}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Priorities}" BindableLayout.ItemTemplate="{StaticResource InsightTemplate}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label Text="Situación actual" Style="{StaticResource SectionTitle}" />
+                <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Pillars}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PillarView">
+                            <Border Style="{StaticResource Card}">
+                                <VerticalStackLayout Spacing="6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <Label Text="{Binding Icon}" FontSize="20" VerticalOptions="Center" />
+                                        <Label Grid.Column="1" Text="{Binding Title}" Style="{StaticResource Strong}" VerticalOptions="Center" />
+                                        <Label Grid.Column="2" Text="{Binding ScoreText}" FontFamily="OpenSansSemibold" TextColor="{Binding ScoreColor}" VerticalOptions="Center" />
+                                    </Grid>
+                                    <ProgressBar Progress="{Binding Progress}" ProgressColor="{Binding ScoreColor}" />
+                                    <Label Text="{Binding Headline}" FontFamily="OpenSansSemibold" />
+                                    <Label Text="{Binding Facts}" IsVisible="{Binding HasFacts}" Style="{StaticResource Muted}" FontSize="13" />
+                                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Insights}" BindableLayout.ItemTemplate="{StaticResource InsightTemplate}" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+                <Label Text="Situación a futuro" Style="{StaticResource SectionTitle}" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="{Binding FutureFacts}" FontSize="13" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Future}" BindableLayout.ItemTemplate="{StaticResource InsightTemplate}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label Style="{StaticResource Muted}" FontSize="11" Margin="4,0"
+                       Text="Orientación general calculada con los datos registrados en la app (montos en RD$; los dólares se convierten con la tasa de Ajustes). No sustituye la asesoría de un profesional financiero." />
+            </VerticalStackLayout>
+        </ScrollView>
+    </RefreshView>
+</views:BasePage>

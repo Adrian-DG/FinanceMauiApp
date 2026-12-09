@@ -283,6 +283,7 @@ public partial class MoreViewModel : BaseViewModel
 {
     public IReadOnlyList<MenuEntry> Entries { get; } =
     [
+        new("🩺", "Salud financiera", "Diagnóstico y recomendaciones", Routes.Health),
         new("💰", "Ingresos recurrentes", "Salario, cobros fijos", Routes.Incomes),
         new("🧾", "Gastos recurrentes", "Servicios, alquiler, colegio", Routes.Expenses),
         new("📺", "Suscripciones", "Netflix, Spotify, iCloud…", Routes.Subscriptions),
