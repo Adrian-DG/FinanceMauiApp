@@ -46,5 +46,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(Routes.BudgetEdit, typeof(BudgetEditPage));
         Routing.RegisterRoute(Routes.Goals, typeof(GoalsPage));
         Routing.RegisterRoute(Routes.GoalEdit, typeof(GoalEditPage));
+        Routing.RegisterRoute(Routes.CashFlow, typeof(CashFlowPage));
+        Routing.RegisterRoute(Routes.DebtStrategy, typeof(DebtStrategyPage));
     }
 }

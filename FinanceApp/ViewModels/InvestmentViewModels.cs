@@ -61,7 +61,10 @@ public class InvestmentsViewModel(Database db) : ListViewModelBase
                 Subtitle = $"{Options.InvestmentDescription(inv)}{institution}{updated}",
                 Right = Money.Format(s.CurrentValue, inv.Currency) + (s.IsEstimated ? "*" : ""),
                 RightDetail = InvestmentText.Gain(s, inv.Currency),
-                Badge = inv.IsClosed ? "Liquidada" : inv.HasAutoContribution ? "Aporte automático" : string.Empty,
+                Badge = inv.IsClosed ? "Liquidada"
+                    : InvestmentCalculator.Notices(inv, s, DateTime.Today) is { Count: > 0 } n
+                        ? (n.Any(x => x.IsMaturity) ? (inv.MaturityDate < DateTime.Today ? "Vencida" : "Vence pronto") : "Actualizar valor")
+                    : inv.HasAutoContribution ? "Aporte automático" : string.Empty,
                 Tone = !(s.HasValuation || s.IsEstimated) ? Tone.Neutral : s.Gain >= 0 ? Tone.Positive : Tone.Negative
             });
         }
@@ -118,6 +121,12 @@ public partial class InvestmentDetailViewModel(Database db) : BaseViewModel, IQu
     [ObservableProperty] public partial bool HasAnnualReturn { get; set; }
     [ObservableProperty] public partial string AutoText { get; set; } = string.Empty;
     [ObservableProperty] public partial bool HasAuto { get; set; }
+    [ObservableProperty] public partial string NoticesText { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasNotices { get; set; }
+    /// <summary>Cambia cada vez que hay que redibujar el gráfico.</summary>
+    [ObservableProperty] public partial int ChartVersion { get; set; }
+
+    public Views.InvestmentChart Chart { get; } = new();
 
     public void ApplyQueryAttributes(IDictionary<string, object> query) =>
         _id = query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
@@ -164,6 +173,12 @@ public partial class InvestmentDetailViewModel(Database db) : BaseViewModel, IQu
             AutoText = $"Aporte automático: {Money.Format(inv.AutoAmount, c)} · {Options.FrequencyName(inv.AutoFrequency).ToLowerInvariant()} desde {acc?.Name ?? "?"}"
                 + (inv.AutoConfirm ? " (se registra solo)" : " (se confirma en Inicio)");
         }
+
+        var notices = InvestmentCalculator.Notices(inv, s, DateTime.Today);
+        NoticesText = string.Join("\n", notices.Select(n => "⚠ " + n.Text));
+        HasNotices = notices.Count > 0;
+        Chart.Points = InvestmentCalculator.ChartSeries(entries, s, DateTime.Today);
+        ChartVersion++;
 
         var points = s.Valuations.ToDictionary(v => v.EntryId);
         Entries.Clear();
@@ -239,6 +254,19 @@ public partial class InvestmentEditViewModel(Database db) : EditViewModelBase
     [ObservableProperty] public partial AccountChoice? AutoAccount { get; set; }
     [ObservableProperty] public partial bool AutoConfirm { get; set; } = true;
     [ObservableProperty] public partial PickerOption? SelectedReminder { get; set; }
+
+    // Avisos
+    public IReadOnlyList<PickerOption> MaturityReminders { get; } =
+    [
+        new(-1, "Sin aviso"), new(0, "El mismo día"), new(1, "1 día antes"), new(3, "3 días antes"),
+        new(7, "1 semana antes"), new(15, "15 días antes"), new(30, "1 mes antes")
+    ];
+    public IReadOnlyList<PickerOption> ValuationReminders { get; } =
+    [
+        new(0, "Nunca"), new(15, "Cada 15 días"), new(30, "Cada mes"), new(60, "Cada 2 meses"), new(90, "Cada 3 meses")
+    ];
+    [ObservableProperty] public partial PickerOption? SelectedMaturityReminder { get; set; }
+    [ObservableProperty] public partial PickerOption? SelectedValuationReminder { get; set; }
     [ObservableProperty] public partial bool ShowDay1 { get; set; } = true;
     [ObservableProperty] public partial bool ShowDay2 { get; set; }
 
@@ -301,6 +329,8 @@ public partial class InvestmentEditViewModel(Database db) : EditViewModelBase
         AutoStartDate = _item.AutoStartDate ?? DateTime.Today;
         AutoConfirm = _item.AutoConfirm;
         SelectedReminder = Options.Find(Reminders, _item.ReminderDaysBefore);
+        SelectedMaturityReminder = MaturityReminders.FirstOrDefault(o => o.Value == _item.MaturityReminderDays) ?? MaturityReminders[4];
+        SelectedValuationReminder = ValuationReminders.FirstOrDefault(o => o.Value == _item.ValuationReminderDays) ?? ValuationReminders[2];
         OnPropertyChanged(nameof(IsNew));
         SelectedCurrency = Options.Find(Currencies, (int)_item.Currency);
         await LoadAccountsAsync();
@@ -344,6 +374,8 @@ public partial class InvestmentEditViewModel(Database db) : EditViewModelBase
         _item.AutoAccountId = HasAuto ? AutoAccount?.Id ?? 0 : 0;
         _item.AutoConfirm = AutoConfirm;
         _item.ReminderDaysBefore = SelectedReminder?.Value ?? -1;
+        _item.MaturityReminderDays = SelectedMaturityReminder?.Value ?? 7;
+        _item.ValuationReminderDays = SelectedValuationReminder?.Value ?? 30;
         await db.SaveAsync(_item);
         if (!isNew) return;
 

@@ -40,4 +40,6 @@ public static class Routes
     public const string BudgetEdit = "budgetedit";
     public const string Goals = "goals";
     public const string GoalEdit = "goaledit";
+    public const string CashFlow = "cashflow";
+    public const string DebtStrategy = "debtstrategy";
 }

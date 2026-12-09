@@ -126,6 +126,9 @@ public class Database
             await conn.CreateTableAsync<Holiday>();
             await conn.CreateTableAsync<Debt>();
             await conn.CreateTableAsync<Investment>();
+            // Columnas nuevas: los registros que ya existían quedan en NULL; darles el valor por defecto.
+            await conn.ExecuteAsync("UPDATE Investments SET MaturityReminderDays = 7 WHERE MaturityReminderDays IS NULL");
+            await conn.ExecuteAsync("UPDATE Investments SET ValuationReminderDays = 30 WHERE ValuationReminderDays IS NULL");
             await conn.CreateTableAsync<InvestmentEntry>();
             await conn.CreateTableAsync<Budget>();
             await conn.CreateTableAsync<SavingsGoal>();

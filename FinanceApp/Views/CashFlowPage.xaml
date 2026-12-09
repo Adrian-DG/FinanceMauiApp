@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.CashFlowPage"
+                x:DataType="vm:CashFlowViewModel"
+                Title="{Binding Title}">
+
+    <RefreshView Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsBusy}">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="680">
+
+                <!-- Horizonte y moneda -->
+                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                    <HorizontalStackLayout Spacing="8">
+                        <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Horizons}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipOption">
+                                    <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CashFlowViewModel}}, Path=SelectHorizonCommand, x:DataType=vm:CashFlowViewModel}"
+                                            CommandParameter="{Binding .}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                                <Setter Property="TextColor" Value="White" />
+                                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                        <HorizontalStackLayout Spacing="8" IsVisible="{Binding HasManyCurrencies}" BindableLayout.ItemsSource="{Binding CurrencyChips}" Margin="8,0,0,0">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipOption">
+                                    <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CashFlowViewModel}}, Path=SelectCurrencyCommand, x:DataType=vm:CashFlowViewModel}"
+                                            CommandParameter="{Binding .}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                                <Setter Property="TextColor" Value="White" />
+                                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                    </HorizontalStackLayout>
+                </ScrollView>
+
+                <!-- Alerta -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasAlert}" BackgroundColor="{StaticResource WarningBg}" Stroke="{StaticResource Warning}">
+                    <Label Text="{Binding AlertText}" TextColor="{StaticResource Warning}" FontFamily="OpenSansSemibold">
+                        <Label.Triggers>
+                            <DataTrigger TargetType="Label" Binding="{Binding AlertIsNegative}" Value="True">
+                                <Setter Property="TextColor" Value="{StaticResource Negative}" />
+                            </DataTrigger>
+                        </Label.Triggers>
+                    </Label>
+                </Border>
+
+                <!-- Gráfico -->
+                <Border Style="{StaticResource Card}" Padding="8,12">
+                    <VerticalStackLayout Spacing="8">
+                        <GraphicsView x:Name="ChartView" HeightRequest="220" />
+                        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8" Padding="8,0">
+                            <VerticalStackLayout>
+                                <Label Text="Hoy" Style="{StaticResource Muted}" FontSize="12" />
+                                <Label Text="{Binding StartText}" Style="{StaticResource Strong}" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="1">
+                                <Label Text="Más bajo" Style="{StaticResource Muted}" FontSize="12" />
+                                <Label Text="{Binding LowestText}" FontSize="13" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="2">
+                                <Label Text="Al final" Style="{StaticResource Muted}" FontSize="12" HorizontalTextAlignment="End" />
+                                <Label Text="{Binding EndText}" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+                            </VerticalStackLayout>
+                        </Grid>
+                        <Label Text="Saldo de sus cuentas más ingresos, gastos, cuotas y pagos de tarjeta programados. Lo vencido sin confirmar se cuenta hoy."
+                               Style="{StaticResource Muted}" FontSize="12" Padding="8,0" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Simulación -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="¿Y si gasto…?" Style="{StaticResource Strong}" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                            <VerticalStackLayout>
+                                <Label Text="Monto" Style="{StaticResource FieldLabel}" />
+                                <Entry Text="{Binding SimAmount}" Keyboard="Numeric" Placeholder="0.00" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="1">
+                                <Label Text="Fecha" Style="{StaticResource FieldLabel}" />
+                                <DatePicker Date="{Binding SimDate}" Format="dd/MM/yyyy" />
+                            </VerticalStackLayout>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0">
+                            <Button Text="Simular" Command="{Binding SimulateCommand}" Style="{StaticResource SecondaryButton}" />
+                            <Button Grid.Column="1" Text="Quitar simulación" Command="{Binding ClearSimulationCommand}" IsVisible="{Binding IsSimulating}" Style="{StaticResource SecondaryButton}" />
+                        </Grid>
+                        <Label Text="{Binding SimulationText}" IsVisible="{Binding IsSimulating}" FontSize="13" Margin="0,4,0,0" />
+                        <Label Text="La simulación no guarda nada." Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Mínimo -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="{Binding MinimumLabel}" Style="{StaticResource FieldLabel}" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Entry Text="{Binding Minimum}" Keyboard="Numeric" Placeholder="Ej. 5000" />
+                            <Button Grid.Column="1" Text="Guardar" Command="{Binding SaveMinimumCommand}" Style="{StaticResource SecondaryButton}" />
+                        </Grid>
+                        <Label Text="Le avisamos si el saldo proyectado baja de este monto, no solo de cero." Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Días con movimientos -->
+                <Label Text="Día a día" Style="{StaticResource SectionTitle}" />
+                <Label Text="No hay movimientos programados en este período." Style="{StaticResource Muted}" IsVisible="{Binding HasNoDays}" />
+                <Border Style="{StaticResource Card}" Padding="0">
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Days}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CashFlowDayRow">
+                                <Grid ColumnDefinitions="*,Auto" Padding="14,10" ColumnSpacing="8">
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="{Binding DateText}" Style="{StaticResource Strong}" FontSize="13" />
+                                        <Label Text="{Binding ItemsText}" Style="{StaticResource Muted}" FontSize="12" />
+                                    </VerticalStackLayout>
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Start">
+                                        <Label Text="Saldo" Style="{StaticResource Muted}" FontSize="11" HorizontalTextAlignment="End" />
+                                        <Label Text="{Binding EndText}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End">
+                                            <Label.Triggers>
+                                                <DataTrigger TargetType="Label" Binding="{Binding IsLow}" Value="True">
+                                                    <Setter Property="TextColor" Value="{StaticResource Warning}" />
+                                                </DataTrigger>
+                                                <DataTrigger TargetType="Label" Binding="{Binding IsNegative}" Value="True">
+                                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                                                </DataTrigger>
+                                            </Label.Triggers>
+                                        </Label>
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+    </RefreshView>
+</views:BasePage>

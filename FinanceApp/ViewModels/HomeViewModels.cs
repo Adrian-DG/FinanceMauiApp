@@ -7,7 +7,7 @@ using FinanceApp.Services;
 namespace FinanceApp.ViewModels;
 
 /// <summary>Inicio: disponible estimado para gastar, pendientes por confirmar y próximos pagos.</summary>
-public partial class DashboardViewModel(PlanningService planning, Database db, BackupService backups, BudgetService budgets) : BaseViewModel
+public partial class DashboardViewModel(PlanningService planning, Database db, BackupService backups, BudgetService budgets, CashFlowService cashFlow) : BaseViewModel
 {
     private const int HorizonEndOfMonth = 0, Horizon15 = 1, Horizon30 = 2, HorizonNextMonth = 3, HorizonPayday = 4;
 
@@ -27,6 +27,10 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
 
     [ObservableProperty] public partial bool HasBudgets { get; set; }
     [ObservableProperty] public partial bool HasGoals { get; set; }
+    public ObservableCollection<InvestmentNotice> InvestmentNotices { get; } = [];
+    [ObservableProperty] public partial bool HasInvestmentNotices { get; set; }
+    [ObservableProperty] public partial string CashAlertText { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasCashAlert { get; set; }
 
     [ObservableProperty] public partial string AvailableText { get; set; } = "—";
     [ObservableProperty] public partial bool IsNegative { get; set; }
@@ -154,6 +158,29 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
             foreach (var g in (await budgets.GetGoalsAsync()).Where(g => !g.IsDone).Take(2))
                 Goals.Add(new GoalRow(g));
             HasGoals = Goals.Count > 0;
+
+            // Inversiones que vencen pronto o con el valor desactualizado (vencimientos primero).
+            InvestmentNotices.Clear();
+            var notices = new List<InvestmentNotice>();
+            foreach (var inv in (await db.GetAllAsync<Investment>()).Where(i => !i.IsClosed))
+                notices.AddRange(InvestmentCalculator.Notices(inv,
+                    InvestmentCalculator.Summarize(inv, await db.GetInvestmentEntriesAsync(inv.Id)), DateTime.Today));
+            foreach (var n in notices.OrderByDescending(n => n.IsMaturity).ThenByDescending(n => n.IsUrgent).Take(4))
+                InvestmentNotices.Add(n);
+            HasInvestmentNotices = InvestmentNotices.Count > 0;
+
+            // Aviso: el saldo proyectado a 30 días baja de cero o del mínimo configurado.
+            CashAlertText = string.Empty;
+            if (!IsEmpty)
+                foreach (var s in await cashFlow.ProjectAsync(30))
+                {
+                    if (s.FirstBelowZero is { } z)
+                        CashAlertText = $"⚠ El {Money.Date(z.Date)} su saldo en {Money.Symbol(s.Currency)} quedaría en {Money.Format(z.Balance, s.Currency)}.";
+                    else if (s.FirstBelowMinimum is { } m)
+                        CashAlertText = $"El {Money.Date(m.Date)} su saldo en {Money.Symbol(s.Currency)} bajaría a {Money.Format(m.Balance, s.Currency)}, por debajo de su mínimo.";
+                    if (CashAlertText.Length > 0) break;
+                }
+            HasCashAlert = CashAlertText.Length > 0;
         }
         catch (Exception ex)
         {
@@ -315,6 +342,13 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
 
     [RelayCommand]
     private Task OpenGoals() => GoToAsync(Routes.Goals);
+
+    [RelayCommand]
+    private Task OpenCashFlow() => GoToAsync(Routes.CashFlow);
+
+    [RelayCommand]
+    private Task OpenInvestment(InvestmentNotice? notice) =>
+        notice is null ? Task.CompletedTask : GoToAsync($"{Routes.InvestmentDetail}?id={notice.InvestmentId}");
 }
 
 public record MenuEntry(string Icon, string Title, string Subtitle, string Route);
@@ -326,6 +360,8 @@ public partial class MoreViewModel : BaseViewModel
         new("🩺", "Salud financiera", "Diagnóstico y recomendaciones", Routes.Health),
         new("📊", "Presupuestos", "Límite mensual por categoría", Routes.Budgets),
         new("🎯", "Metas de ahorro", "Viaje, emergencia, inicial de casa…", Routes.Goals),
+        new("📉", "Flujo de caja", "Su saldo proyectado a 30, 60 y 90 días", Routes.CashFlow),
+        new("🪜", "Plan para salir de deudas", "Avalancha o bola de nieve", Routes.DebtStrategy),
         new("💰", "Ingresos recurrentes", "Salario, cobros fijos", Routes.Incomes),
         new("🧾", "Gastos recurrentes", "Servicios, alquiler, colegio", Routes.Expenses),
         new("📺", "Suscripciones", "Netflix, Spotify, iCloud…", Routes.Subscriptions),

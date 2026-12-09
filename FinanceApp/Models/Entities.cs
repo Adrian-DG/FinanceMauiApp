@@ -283,6 +283,9 @@ public class CreditCard : EntityBase
     public decimal MinimumPaymentUsd { get; set; }
     public DateTime? MinimumPaymentCutoff { get; set; }
 
+    /// <summary>Tasa de interés anual en % sobre el saldo financiado (0 = no indicada). Se usa en la estrategia de pago de deudas.</summary>
+    public decimal AnnualRate { get; set; }
+
     /// <summary>Línea de crédito aparte para compras en cuotas (RD$; 0 = no tiene).</summary>
     public decimal InstallmentLimit { get; set; }
 
@@ -468,6 +471,8 @@ public class Debt : EntityBase
     public DateTime? DueDate { get; set; }
     /// <summary>Cuota mensual acordada (0 = sin plan de pagos).</summary>
     public decimal InstallmentAmount { get; set; }
+    /// <summary>Tasa de interés anual en % (0 = sin intereses). Se usa en la estrategia de pago de deudas.</summary>
+    public decimal AnnualRate { get; set; }
     public int PaymentDay { get; set; } = 30;
     /// <summary>Cuenta usada para abonos o cobros.</summary>
     public int AccountId { get; set; }
@@ -494,6 +499,11 @@ public class Investment : EntityBase
     public string? Notes { get; set; }
     /// <summary>Liquidada / ya no se mantiene.</summary>
     public bool IsClosed { get; set; }
+
+    /// <summary>Días antes del vencimiento para avisar (-1 = sin aviso).</summary>
+    public int MaturityReminderDays { get; set; } = 7;
+    /// <summary>Pedir actualizar el valor si el último tiene más de estos días (0 = nunca).</summary>
+    public int ValuationReminderDays { get; set; } = 30;
 
     // ---- Aporte automático (ahorro complementario)
     public decimal AutoAmount { get; set; }

@@ -36,8 +36,80 @@ public record InvestmentSummary(
     public ValuationPoint? LastChange => Valuations.Count > 0 ? Valuations[^1] : null;
 }
 
+/// <summary>Aviso de una inversión: vence pronto o hace falta actualizar su valor.</summary>
+public record InvestmentNotice(int InvestmentId, string Name, string Text, bool IsMaturity, bool IsUrgent);
+
+/// <summary>Un punto del gráfico de evolución: valor y neto aportado a una fecha.</summary>
+public record InvestmentChartPoint(DateTime Date, decimal? Value, decimal NetInvested);
+
 public static class InvestmentCalculator
 {
+    /// <summary>Avisos de vencimiento y de valor desactualizado (solo inversiones activas).</summary>
+    public static List<InvestmentNotice> Notices(Investment inv, InvestmentSummary s, DateTime today)
+    {
+        var result = new List<InvestmentNotice>();
+        if (inv.IsClosed) return result;
+        today = today.Date;
+
+        if (inv.MaturityDate is { } m)
+        {
+            var days = (m.Date - today).Days;
+            if (days < 0)
+                result.Add(new(inv.Id, inv.Name, $"{inv.Name} venció el {Money.ShortDate(m)}: registre el rescate, renuévela o márquela como liquidada.", true, true));
+            else if (inv.MaturityReminderDays >= 0 && days <= inv.MaturityReminderDays)
+                result.Add(new(inv.Id, inv.Name, $"{inv.Name} vence {WhenText(days)} ({Money.ShortDate(m)}).", true, days <= 1));
+        }
+
+        if (inv.ValuationReminderDays > 0)
+        {
+            if (s.LastValuationDate is { } last)
+            {
+                var age = (today - last.Date).Days;
+                if (age >= inv.ValuationReminderDays)
+                    result.Add(new(inv.Id, inv.Name, $"Actualice el valor de {inv.Name}: el último es de hace {age} días.", false, false));
+            }
+            else if ((today - inv.StartDate.Date).Days >= inv.ValuationReminderDays)
+            {
+                result.Add(new(inv.Id, inv.Name, $"Registre el valor actual de {inv.Name} para calcular su ganancia.", false, false));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Fecha en que conviene pedir el próximo valor (null si el recordatorio está apagado).</summary>
+    public static DateTime? NextValuationDue(Investment inv, InvestmentSummary s) =>
+        inv.IsClosed || inv.ValuationReminderDays <= 0 ? null
+        : (s.LastValuationDate ?? inv.StartDate).Date.AddDays(inv.ValuationReminderDays);
+
+    private static string WhenText(int days) => days switch { 0 => "hoy", 1 => "mañana", _ => $"en {days} días" };
+
+    /// <summary>
+    /// Serie para el gráfico: en cada fecha con movimientos, el neto aportado (aportes − retiros) y el valor
+    /// si ese día se actualizó. Si el valor actual es estimado, se agrega un punto hoy.
+    /// </summary>
+    public static List<InvestmentChartPoint> ChartSeries(IEnumerable<InvestmentEntry> entries, InvestmentSummary s, DateTime today)
+    {
+        var points = new List<InvestmentChartPoint>();
+        decimal net = 0;
+        foreach (var day in Ordered(entries).GroupBy(e => e.Date.Date))
+        {
+            decimal? value = null;
+            foreach (var e in day)
+            {
+                switch (e.Type)
+                {
+                    case InvestmentEntryType.Contribution: net += e.Amount; break;
+                    case InvestmentEntryType.Withdrawal: net -= e.Amount; break;
+                    case InvestmentEntryType.Valuation: value = e.Amount; break;
+                }
+            }
+            points.Add(new InvestmentChartPoint(day.Key, value, net));
+        }
+        if (points.Count > 0 && (s.IsEstimated || points[^1].Date < today.Date))
+            points.Add(new InvestmentChartPoint(today.Date, s.HasValuation || s.IsEstimated ? s.CurrentValue : null, net));
+        return points;
+    }
+
     /// <summary>Orden cronológico; en el mismo día, los aportes/retiros antes que el valor actualizado.</summary>
     public static List<InvestmentEntry> Ordered(IEnumerable<InvestmentEntry> entries) =>
         entries.OrderBy(e => e.Date.Date)

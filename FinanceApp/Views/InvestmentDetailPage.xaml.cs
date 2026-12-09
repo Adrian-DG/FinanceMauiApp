@@ -8,5 +8,11 @@ public partial class InvestmentDetailPage : BasePage
     {
         InitializeComponent();
         BindingContext = vm;
+        ChartView.Drawable = vm.Chart;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(InvestmentDetailViewModel.ChartVersion))
+                ChartView.Invalidate();
+        };
     }
 }

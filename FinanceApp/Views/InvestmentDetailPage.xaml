@@ -44,6 +44,28 @@
                     </VerticalStackLayout>
                 </Border>
 
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasNotices}" BackgroundColor="{StaticResource WarningBg}" Stroke="{StaticResource Warning}">
+                    <Label Text="{Binding NoticesText}" TextColor="{StaticResource Warning}" FontFamily="OpenSansSemibold" />
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="8,12">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Evolución" Style="{StaticResource Strong}" Margin="8,0" />
+                        <GraphicsView x:Name="ChartView" HeightRequest="200" />
+                        <HorizontalStackLayout Spacing="16" Margin="8,0">
+                            <HorizontalStackLayout Spacing="6">
+                                <BoxView WidthRequest="14" HeightRequest="3" VerticalOptions="Center" Color="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+                                <Label Text="Valor" Style="{StaticResource Muted}" FontSize="12" />
+                            </HorizontalStackLayout>
+                            <HorizontalStackLayout Spacing="6">
+                                <BoxView WidthRequest="14" HeightRequest="3" VerticalOptions="Center" Color="{StaticResource Accent}" />
+                                <Label Text="Neto aportado" Style="{StaticResource Muted}" FontSize="12" />
+                            </HorizontalStackLayout>
+                        </HorizontalStackLayout>
+                        <Label Text="La distancia entre las dos líneas es la ganancia." Style="{StaticResource Muted}" FontSize="12" Margin="8,0" />
+                    </VerticalStackLayout>
+                </Border>
+
                 <Button Text="Actualizar valor" Command="{Binding UpdateValueCommand}" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                     <Button Text="+ Aporte" Command="{Binding AddContributionCommand}" Style="{StaticResource SecondaryButton}" />
