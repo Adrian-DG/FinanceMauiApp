@@ -66,6 +66,7 @@ public class ScheduledItem
         RecurringKind.Loan => "Préstamo",
         RecurringKind.Card => "Tarjeta",
         RecurringKind.Debt => "Deuda",
+        RecurringKind.Investment => "Inversión",
         _ => "Pendiente"
     };
 
@@ -138,7 +139,11 @@ public class PlanningService(Database db)
                 break;
             case MovementType.Expense:
             case MovementType.CardPayment:
+            case MovementType.InvestmentContribution:
                 yield return (m.AccountId, -m.Amount);
+                break;
+            case MovementType.InvestmentWithdrawal:
+                yield return (m.AccountId, m.Amount);
                 break;
             case MovementType.Withdrawal:
             case MovementType.Transfer:
@@ -246,6 +251,32 @@ public class PlanningService(Database db)
         }
         foreach (var i in await db.GetAllAsync<Income>()) AddRecurring(i, 1);
         foreach (var e in await db.GetAllAsync<RecurringExpense>()) AddRecurring(e, -1);
+
+        // Aportes automáticos a inversiones (ahorro complementario)
+        foreach (var inv in await db.GetAllAsync<Investment>())
+        {
+            if (!inv.HasAutoContribution) continue;
+            var schedule = new RecurringExpense
+            {
+                Frequency = inv.AutoFrequency,
+                StartDate = inv.AutoStartDate ?? inv.StartDate,
+                EndDate = inv.MaturityDate,
+                Day1 = inv.AutoDay1,
+                Day2 = inv.AutoDay2,
+                IsActive = true
+            };
+            foreach (var d in RecurrenceCalculator.Occurrences(schedule, from, to))
+            {
+                if (d < PendingSince || handled.Contains(Key(RecurringKind.Investment, inv.Id, d))) continue;
+                items.Add(new ScheduledItem
+                {
+                    Kind = RecurringKind.Investment, ItemId = inv.Id, Date = d, OccurrenceDate = d,
+                    Concept = $"Aporte a {inv.Name}", Detail = AccName(inv.AutoAccountId), Currency = inv.Currency,
+                    Amount = -inv.AutoAmount, AccountId = inv.AutoAccountId,
+                    ReminderDaysBefore = inv.ReminderDaysBefore, AutoConfirm = inv.AutoConfirm
+                });
+            }
+        }
 
         // Cuotas de préstamos
         foreach (var loan in await db.GetAllAsync<Loan>())
@@ -499,6 +530,10 @@ public class PlanningService(Database db)
             case RecurringKind.Debt:
                 m.Type = item.Amount >= 0 ? MovementType.Income : MovementType.Expense;
                 m.DebtId = item.ItemId;
+                break;
+            case RecurringKind.Investment:
+                m.Type = MovementType.InvestmentContribution;
+                m.InvestmentId = item.ItemId;
                 break;
             case RecurringKind.Card:
                 m.Type = MovementType.CardPayment;

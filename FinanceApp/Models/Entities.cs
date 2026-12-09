@@ -68,7 +68,36 @@ public enum MovementType
     Income = 1,      // Ingreso / depósito
     Withdrawal = 2,  // Retiro de cajero
     Transfer = 3,    // Transferencia entre cuentas
-    CardPayment = 4  // Pago de tarjeta de crédito desde la cuenta
+    CardPayment = 4, // Pago de tarjeta de crédito desde la cuenta
+    InvestmentContribution = 5, // Aporte a una inversión (sale de la cuenta)
+    InvestmentWithdrawal = 6    // Retiro / rescate de una inversión (entra a la cuenta)
+}
+
+public enum InvestmentKind
+{
+    Fund = 0,                 // Fondo de inversión (AFI)
+    ComplementarySavings = 1, // Ahorro complementario / programado
+    Other = 2
+}
+
+public enum FundIncomeType
+{
+    Fixed = 0,    // Renta fija
+    Variable = 1  // Renta variable
+}
+
+public enum FundStructure
+{
+    Open = 0,   // Abierto
+    Closed = 1  // Cerrado
+}
+
+public enum InvestmentEntryType
+{
+    Contribution = 0, // Aporte
+    Withdrawal = 1,   // Retiro / rescate
+    Valuation = 2,    // Valor actualizado (según estado de cuenta)
+    Distribution = 3  // Rendimiento pagado (dividendo / interés recibido)
 }
 
 /// <summary>Origen programado de un movimiento (para confirmar ocurrencias).</summary>
@@ -79,7 +108,8 @@ public enum RecurringKind
     Expense = 2,
     Loan = 3,
     Card = 4,
-    Debt = 5
+    Debt = 5,
+    Investment = 6 // Aporte automático a una inversión
 }
 
 public enum DebtDirection
@@ -161,6 +191,10 @@ public class AccountMovement : EntityBase
     public int CardTransactionId { get; set; }
     /// <summary>Tipo de pago de tarjeta elegido (saldo al corte, actual, mínimo u otro).</summary>
     public CardPaymentKind CardPaymentKind { get; set; }
+
+    /// <summary>Inversión a la que corresponde (aporte, retiro o rendimiento recibido).</summary>
+    public int InvestmentId { get; set; }
+    public int InvestmentEntryId { get; set; }
 
     /// <summary>false = pendiente / programado (aún no se ha realizado).</summary>
     public bool IsConfirmed { get; set; } = true;
@@ -402,6 +436,57 @@ public class Debt : EntityBase
     /// <summary>Cuenta usada para abonos o cobros.</summary>
     public int AccountId { get; set; }
     public int ReminderDaysBefore { get; set; } = 1;
+}
+
+/// <summary>Fondo de inversión, ahorro complementario u otra inversión.</summary>
+[Table("Investments")]
+public class Investment : EntityBase
+{
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    /// <summary>Administradora o banco (ej. AFI Popular, BHD).</summary>
+    public string? Institution { get; set; }
+    public InvestmentKind Kind { get; set; }
+    public Currency Currency { get; set; }
+    public FundIncomeType IncomeType { get; set; }
+    public FundStructure Structure { get; set; }
+    public DateTime StartDate { get; set; } = DateTime.Today;
+    /// <summary>Vencimiento (fondos cerrados, certificados).</summary>
+    public DateTime? MaturityDate { get; set; }
+    /// <summary>Tasa anual de referencia en % (en ahorro complementario se usa para estimar).</summary>
+    public decimal AnnualRate { get; set; }
+    public string? Notes { get; set; }
+    /// <summary>Liquidada / ya no se mantiene.</summary>
+    public bool IsClosed { get; set; }
+
+    // ---- Aporte automático (ahorro complementario)
+    public decimal AutoAmount { get; set; }
+    public Frequency AutoFrequency { get; set; } = Frequency.Monthly;
+    public DateTime? AutoStartDate { get; set; }
+    public int AutoDay1 { get; set; } = 15;
+    public int AutoDay2 { get; set; } = 30;
+    /// <summary>Cuenta de la que se debita el aporte.</summary>
+    public int AutoAccountId { get; set; }
+    /// <summary>Registrar el aporte solo al llegar la fecha (débito automático).</summary>
+    public bool AutoConfirm { get; set; } = true;
+    public int ReminderDaysBefore { get; set; } = -1;
+
+    [Ignore] public bool HasAutoContribution => AutoAmount > 0 && AutoAccountId != 0 && !IsClosed;
+}
+
+/// <summary>Movimiento de una inversión: aporte, retiro, valor actualizado o rendimiento recibido.</summary>
+[Table("InvestmentEntries")]
+public class InvestmentEntry : EntityBase
+{
+    [Indexed]
+    public int InvestmentId { get; set; }
+    public DateTime Date { get; set; } = DateTime.Today;
+    public InvestmentEntryType Type { get; set; }
+    /// <summary>Monto (en la moneda de la inversión). En un valor actualizado: el valor total.</summary>
+    public decimal Amount { get; set; }
+    public string? Notes { get; set; }
+    /// <summary>Movimiento de cuenta asociado (si el dinero salió o entró a una cuenta).</summary>
+    public int MovementId { get; set; }
 }
 
 [Table("Holidays")]

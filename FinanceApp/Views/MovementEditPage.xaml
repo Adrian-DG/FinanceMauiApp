@@ -14,7 +14,8 @@
                     <Label Text="{Binding ScheduledInfo}" TextColor="{StaticResource Warning}" FontSize="13" />
                 </Border>
                 <!-- Tipo de movimiento (chips) -->
-                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+                <Label Text="{Binding InvestmentInfo}" IsVisible="{Binding HasInvestmentInfo}" Style="{StaticResource Muted}" />
+                <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" IsVisible="{Binding ShowTypeChips}">
                     <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Types}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:ChipOption">

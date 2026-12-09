@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.InvestmentDetailPage"
+                x:DataType="vm:InvestmentDetailViewModel"
+                Title="{Binding Title}">
+
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Editar" Command="{Binding EditCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <CollectionView ItemsSource="{Binding Entries}" SelectionMode="None">
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,12" Spacing="10">
+                <Label Text="{Binding Name}" FontSize="20" FontFamily="OpenSansSemibold" />
+                <Label Text="{Binding Description}" Style="{StaticResource Muted}" />
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Valor actual" Style="{StaticResource Muted}" />
+                        <Label Text="{Binding CurrentValue}" FontSize="26" FontFamily="OpenSansSemibold" />
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+                            <Label Text="Invertido (neto)" Style="{StaticResource Muted}" />
+                            <Label Grid.Column="1" Text="{Binding NetInvested}" HorizontalTextAlignment="End" />
+                            <Label Grid.Row="1" Text="Ganancia" Style="{StaticResource Muted}" />
+                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding GainText}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End">
+                                <Label.Triggers>
+                                    <DataTrigger TargetType="Label" Binding="{Binding GainPositive}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource Positive}" />
+                                    </DataTrigger>
+                                    <DataTrigger TargetType="Label" Binding="{Binding GainNegative}" Value="True">
+                                        <Setter Property="TextColor" Value="{StaticResource Negative}" />
+                                    </DataTrigger>
+                                </Label.Triggers>
+                            </Label>
+                        </Grid>
+                        <Label Text="{Binding Breakdown}" Style="{StaticResource Muted}" FontSize="12" />
+                        <Label Text="{Binding LastChange}" FontSize="13" />
+                        <Label Text="{Binding AutoText}" IsVisible="{Binding HasAuto}" Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button Text="Actualizar valor" Command="{Binding UpdateValueCommand}" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Text="+ Aporte" Command="{Binding AddContributionCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Grid.Column="1" Text="Retiro" Command="{Binding AddWithdrawalCommand}" Style="{StaticResource SecondaryButton}" />
+                </Grid>
+                <Label Text="Historial" Style="{StaticResource SectionTitle}" />
+            </VerticalStackLayout>
+        </CollectionView.Header>
+
+        <CollectionView.EmptyView>
+            <Label Text="Sin movimientos. Registre aportes y actualice el valor para ver la ganancia." Style="{StaticResource Muted}" HorizontalTextAlignment="Center" Margin="16,20" />
+        </CollectionView.EmptyView>
+
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="vm:InvestmentEntryRow">
+                <Grid Padding="16,10" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:InvestmentDetailViewModel}}, Path=OpenEntryCommand, x:DataType=vm:InvestmentDetailViewModel}"
+                                              CommandParameter="{Binding .}" />
+                    </Grid.GestureRecognizers>
+                    <Label Text="{Binding DateText}" Style="{StaticResource Muted}" VerticalOptions="Center" />
+                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                        <Label Text="{Binding Title}" />
+                        <Label Text="{Binding Detail}" IsVisible="{Binding HasDetail}" Style="{StaticResource Muted}" FontSize="12">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsPositive}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource Positive}" />
+                                </DataTrigger>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsNegative}" Value="True">
+                                    <Setter Property="TextColor" Value="{StaticResource Negative}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+                    </VerticalStackLayout>
+                    <Label Grid.Column="2" Text="{Binding AmountText}" FontFamily="OpenSansSemibold" VerticalOptions="Center" />
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+    </CollectionView>
+</views:BasePage>

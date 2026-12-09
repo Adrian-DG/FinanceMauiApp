@@ -45,6 +45,8 @@ public class Database
             await conn.CreateTableAsync<RecurringExpense>();
             await conn.CreateTableAsync<Holiday>();
             await conn.CreateTableAsync<Debt>();
+            await conn.CreateTableAsync<Investment>();
+            await conn.CreateTableAsync<InvestmentEntry>();
 
             await EnsureHolidaysAsync(conn);
 
@@ -201,6 +203,38 @@ public class Database
             }
 
             if (m.Id == 0) c.Insert(m); else c.Update(m);
+
+            // Aporte, retiro o rendimiento de una inversión: mantener su registro en la inversión.
+            var entryType = m.InvestmentId == 0 ? (InvestmentEntryType?)null : m.Type switch
+            {
+                MovementType.InvestmentContribution => InvestmentEntryType.Contribution,
+                MovementType.InvestmentWithdrawal => InvestmentEntryType.Withdrawal,
+                MovementType.Income => InvestmentEntryType.Distribution,
+                _ => null
+            };
+            if (m.IsConfirmed && entryType is { } type)
+            {
+                var entry = m.InvestmentEntryId != 0 ? c.Find<InvestmentEntry>(m.InvestmentEntryId) : null;
+                entry ??= new InvestmentEntry();
+                entry.InvestmentId = m.InvestmentId;
+                entry.Date = m.Date;
+                entry.Type = type;
+                entry.Amount = m.Amount;
+                entry.Notes = m.Description;
+                entry.MovementId = m.Id;
+                if (entry.Id == 0) c.Insert(entry); else c.Update(entry);
+                if (m.InvestmentEntryId != entry.Id)
+                {
+                    m.InvestmentEntryId = entry.Id;
+                    c.Update(m);
+                }
+            }
+            else if (m.InvestmentEntryId != 0)
+            {
+                c.Delete<InvestmentEntry>(m.InvestmentEntryId);
+                m.InvestmentEntryId = 0;
+                c.Update(m);
+            }
         });
         RaiseChanged();
     }
@@ -212,7 +246,28 @@ public class Database
         {
             if (m.CardTransactionId != 0)
                 c.Delete<CardTransaction>(m.CardTransactionId);
+            if (m.InvestmentEntryId != 0)
+                c.Delete<InvestmentEntry>(m.InvestmentEntryId);
             c.Delete(m);
+        });
+        RaiseChanged();
+    }
+
+    public async Task<List<InvestmentEntry>> GetInvestmentEntriesAsync(int investmentId)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<InvestmentEntry>().Where(e => e.InvestmentId == investmentId).ToListAsync();
+    }
+
+    /// <summary>Elimina la inversión y su historial; los movimientos de cuenta se conservan (el dinero sí se movió).</summary>
+    public async Task DeleteInvestmentAsync(Investment inv)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            c.Execute("UPDATE AccountMovements SET InvestmentId = 0, InvestmentEntryId = 0 WHERE InvestmentId = ?", inv.Id);
+            c.Execute("DELETE FROM InvestmentEntries WHERE InvestmentId = ?", inv.Id);
+            c.Delete(inv);
         });
         RaiseChanged();
     }
@@ -226,6 +281,7 @@ public class Database
                 .Select(m => m.CardTransactionId).ToList();
             foreach (var id in cardTxIds)
                 c.Delete<CardTransaction>(id);
+            c.Execute("UPDATE InvestmentEntries SET MovementId = 0 WHERE MovementId IN (SELECT Id FROM AccountMovements WHERE AccountId = ?)", account.Id);
             c.Execute("DELETE FROM AccountMovements WHERE AccountId = ?", account.Id);
             c.Execute("UPDATE AccountMovements SET ToAccountId = 0 WHERE ToAccountId = ?", account.Id);
             c.Delete(account);

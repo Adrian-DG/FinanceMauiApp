@@ -21,3 +21,4 @@ public class ExpensesPage(ExpensesViewModel vm) : ListPage(vm);
 public class CategoriesPage(CategoriesViewModel vm) : ListPage(vm);
 public class SubscriptionsPage(SubscriptionsViewModel vm) : ListPage(vm);
 public class DebtsPage(DebtsViewModel vm) : ListPage(vm);
+public class InvestmentsPage(InvestmentsViewModel vm) : ListPage(vm);

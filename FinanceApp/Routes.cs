@@ -30,4 +30,8 @@ public static class Routes
     public const string LoanSimulator = "loansimulator";
     public const string Security = "security";
     public const string CardInstallmentEdit = "cardinstallment";
+    public const string Investments = "investments";
+    public const string InvestmentDetail = "investmentdetail";
+    public const string InvestmentEdit = "investmentedit";
+    public const string InvestmentEntryEdit = "investmententry";
 }

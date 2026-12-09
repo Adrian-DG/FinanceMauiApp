@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.InvestmentEntryEditPage"
+                x:DataType="vm:InvestmentEntryEditViewModel"
+                Title="{Binding Title}">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Label Text="{Binding InvestmentName}" Style="{StaticResource Muted}" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Tipo" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="Tipo" ItemsSource="{Binding Types}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedType}" />
+                        <Label Text="{Binding Hint}" Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,4" />
+                        <Label Text="{Binding AmountLabel}" Style="{StaticResource FieldLabel}" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <Label Text="{Binding CurrencySymbol}" Style="{StaticResource Muted}" FontSize="20" VerticalOptions="Center" />
+                            <Entry Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                        </Grid>
+                        <Label Text="Fecha" Style="{StaticResource FieldLabel}" />
+                        <DatePicker Date="{Binding Date}" Format="dd/MM/yyyy" />
+                        <Label Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowAccount}" />
+                        <Picker Title="Cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" IsVisible="{Binding ShowAccount}" />
+                        <Label Text="Notas (opcional)" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding Notes}" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasPreview}">
+                    <Label Text="{Binding Preview}" FontFamily="OpenSansSemibold" />
+                </Border>
+
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
+</views:BasePage>

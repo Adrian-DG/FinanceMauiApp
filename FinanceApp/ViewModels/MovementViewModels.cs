@@ -52,6 +52,10 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
     [ObservableProperty] public partial bool ShowFee { get; set; }
     [ObservableProperty] public partial bool ShowCard { get; set; }
     [ObservableProperty] public partial bool ShowMainAccount { get; set; } = true;
+    [ObservableProperty] public partial bool ShowTypeChips { get; set; } = true;
+    [ObservableProperty] public partial string InvestmentInfo { get; set; } = string.Empty;
+    public bool HasInvestmentInfo => !string.IsNullOrEmpty(InvestmentInfo);
+    partial void OnInvestmentInfoChanged(string value) => OnPropertyChanged(nameof(HasInvestmentInfo));
     [ObservableProperty] public partial bool ShowToAmount { get; set; }
     [ObservableProperty] public partial string AccountLabel { get; set; } = "Cuenta";
     [ObservableProperty] public partial string ToAccountLabel { get; set; } = "Cuenta destino";
@@ -178,8 +182,14 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         IsAmountReadOnly = ShowCard && PaymentKind != CardPaymentKind.Other;
         if (ShowCard && _cardLedger is null && !_loading)
             _ = RefreshCardAsync(recompute: true);
+        // Aportes/retiros de inversión: el tipo no se cambia aquí (se gestionan desde Inversiones).
+        ShowTypeChips = type is not (MovementType.InvestmentContribution or MovementType.InvestmentWithdrawal);
+        InvestmentInfo = ShowTypeChips ? string.Empty
+            : $"{Options.MovementName(type)}. Para cambiar la inversión o el tipo, edítelo desde Más › Inversiones.";
         AccountLabel = type switch
         {
+            MovementType.InvestmentContribution => "Cuenta de donde sale el aporte",
+            MovementType.InvestmentWithdrawal => "Cuenta donde entra el dinero",
             MovementType.Income => "Cuenta donde entra el dinero",
             MovementType.Withdrawal => "Cuenta de la que retira",
             MovementType.Transfer => "Cuenta origen",

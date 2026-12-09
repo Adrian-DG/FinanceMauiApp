@@ -87,6 +87,48 @@ public static class Options
         list.FirstOrDefault(o => o.Value == value) ?? list[0];
 
     public static string FrequencyName(Frequency f) => Find(Frequencies, (int)f).Name;
-    public static string MovementName(MovementType t) => Find(MovementTypes, (int)t).Name;
+    public static string MovementName(MovementType t) => t switch
+    {
+        MovementType.InvestmentContribution => "Aporte a inversión",
+        MovementType.InvestmentWithdrawal => "Retiro de inversión",
+        _ => Find(MovementTypes, (int)t).Name
+    };
+
+    public static IReadOnlyList<PickerOption> InvestmentKinds { get; } =
+    [
+        new((int)InvestmentKind.Fund, "Fondo de inversión (AFI)"),
+        new((int)InvestmentKind.ComplementarySavings, "Ahorro complementario"),
+        new((int)InvestmentKind.Other, "Otra inversión")
+    ];
+
+    public static IReadOnlyList<PickerOption> FundIncomeTypes { get; } =
+    [
+        new((int)FundIncomeType.Fixed, "Renta fija"),
+        new((int)FundIncomeType.Variable, "Renta variable")
+    ];
+
+    public static IReadOnlyList<PickerOption> FundStructures { get; } =
+    [
+        new((int)FundStructure.Open, "Abierto"),
+        new((int)FundStructure.Closed, "Cerrado")
+    ];
+
+    public static IReadOnlyList<PickerOption> InvestmentEntryTypes { get; } =
+    [
+        new((int)InvestmentEntryType.Valuation, "Valor actualizado"),
+        new((int)InvestmentEntryType.Contribution, "Aporte"),
+        new((int)InvestmentEntryType.Withdrawal, "Retiro / rescate"),
+        new((int)InvestmentEntryType.Distribution, "Rendimiento pagado")
+    ];
+
+    public static string EntryTypeName(InvestmentEntryType t) => Find(InvestmentEntryTypes, (int)t).Name;
+
+    /// <summary>Descripción corta: "Fondo AFI · Renta fija · Abierto".</summary>
+    public static string InvestmentDescription(Investment i) => i.Kind switch
+    {
+        InvestmentKind.Fund => $"Fondo · {Find(FundIncomeTypes, (int)i.IncomeType).Name} · {Find(FundStructures, (int)i.Structure).Name.ToLowerInvariant()}",
+        InvestmentKind.ComplementarySavings => "Ahorro complementario",
+        _ => "Inversión"
+    };
     public static string AccountTypeName(AccountType t) => Find(AccountTypes, (int)t).Name;
 }
