@@ -32,18 +32,23 @@
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Descripción" Style="{StaticResource FieldLabel}" />
                     <Entry Text="{Binding Name}" Placeholder="Ej. Salario, Luz, Netflix" />
-                    <Label Text="Monto" Style="{StaticResource FieldLabel}" />
+                    <Label Text="{Binding AmountLabel}" Style="{StaticResource FieldLabel}" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <Entry Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
                     </Grid>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0" IsVisible="{Binding ShowSplit}">
+                        <Label Text="Es el monto mensual: dividirlo entre las dos quincenas" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding SplitSemiMonthly}" />
+                    </Grid>
+                    <Label Text="{Binding SplitInfo}" Style="{StaticResource Muted}" FontSize="12" Margin="2,2,0,0" />
                     <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0" IsVisible="{Binding CanPayWithCard}">
                         <Label Text="Se carga a una tarjeta de crédito" VerticalOptions="Center" />
                         <Switch Grid.Column="1" IsToggled="{Binding PayWithCard}" />
                     </Grid>
                     <Label Text="Tarjeta" Style="{StaticResource FieldLabel}" IsVisible="{Binding PayWithCard}" />
                     <Picker Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" IsVisible="{Binding PayWithCard}" />
-                    <Label Text="Moneda del cargo" Style="{StaticResource FieldLabel}" IsVisible="{Binding PayWithCard}" />
-                    <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCardCurrency}" IsVisible="{Binding PayWithCard}" />
+                    <Label Text="Moneda del cargo (tarjeta de doble saldo)" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCardCurrency}" />
+                    <Picker Title="Moneda" ItemsSource="{Binding CardCurrencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCardCurrency}" IsVisible="{Binding ShowCardCurrency}" />
                     <Label Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}" IsVisible="{Binding PayWithAccount}" />
                     <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" IsVisible="{Binding PayWithAccount}" />
                     <Label Text="Categoría" Style="{StaticResource FieldLabel}" />
@@ -59,9 +64,9 @@
                     <Picker Title="Frecuencia" ItemsSource="{Binding Frequencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedFrequency}" />
                     <Label Text="{Binding StartDateLabel}" Style="{StaticResource FieldLabel}" />
                     <DatePicker Date="{Binding StartDate}" Format="dd/MM/yyyy" />
-                    <Label Text="Día del mes" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay1}" />
+                    <Label Text="{Binding Day1Label}" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay1}" />
                     <Entry Text="{Binding Day1}" Keyboard="Numeric" IsVisible="{Binding ShowDay1}" />
-                    <Label Text="Segundo día del mes" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay2}" />
+                    <Label Text="Día de la segunda quincena" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowDay2}" />
                     <Entry Text="{Binding Day2}" Keyboard="Numeric" IsVisible="{Binding ShowDay2}" />
                     <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
                         <Label Text="Tiene fecha de finalización" VerticalOptions="Center" />

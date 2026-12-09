@@ -327,8 +327,13 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
     private CardTransaction _item = new();
     private int _cardId;
     private ScheduledItem? _scheduled;
+    private CreditCard? _card;
 
-    public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
+    /// <summary>Monedas de la tarjeta: las dos solo si tiene doble saldo.</summary>
+    public ObservableCollection<PickerOption> Currencies { get; } = [];
+    [ObservableProperty] public partial bool ShowCurrency { get; set; }
+    [ObservableProperty] public partial string CurrencyInfo { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasCurrencyInfo { get; set; }
     public IReadOnlyList<PickerOption> Types => Options.TransactionTypes;
     public CategorySelector Categories { get; } = new();
 
@@ -358,7 +363,18 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
         Date = _item.Date;
         Description = _item.Description;
         Amount = _item.Amount == 0 ? string.Empty : Parse.Text(_item.Amount);
-        SelectedCurrency = Options.Find(Currencies, (int)_item.Currency);
+        _card = _item.CreditCardId == 0 ? null : await db.GetAsync<CreditCard>(_item.CreditCardId);
+        Currencies.Clear();
+        foreach (var o in Options.Currencies.Where(o => _card is null || _card.Supports((Currency)o.Value)
+                     || (IsExisting && o.Value == (int)_item.Currency))) // conservar la de un registro anterior
+            Currencies.Add(o);
+        if (!IsExisting && _scheduled is null && _card is not null && !_card.Supports(_item.Currency))
+            _item.Currency = _card.MainCurrency;
+        SelectedCurrency = Currencies.FirstOrDefault(o => o.Value == (int)_item.Currency) ?? Currencies.FirstOrDefault();
+        ShowCurrency = Currencies.Count > 1;
+        CurrencyInfo = _card is { IsDualCurrency: false } && Currencies.Count == 1
+            ? $"Tarjeta sin doble saldo: opera solo en {Currencies[0].Name.ToLowerInvariant()}." : string.Empty;
+        HasCurrencyInfo = CurrencyInfo.Length > 0;
         SelectedType = Options.Find(Types, (int)_item.Type);
         ExcludeFromRewards = _item.ExcludeFromRewards;
         await Categories.LoadAsync(db, CategoryKind.Expense, _item.CategoryId);
@@ -368,6 +384,9 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
     {
         if (_item.CreditCardId == 0) return "Tarjeta no encontrada.";
         if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
+        var cur = (Currency)(SelectedCurrency?.Value ?? 0);
+        if (_card is not null && !_card.Supports(cur) && !(IsExisting && cur == _item.Currency))
+            return Options.CurrencyNotSupported(_card);
         return null;
     }
 
@@ -698,6 +717,53 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
     public virtual bool CanPayWithCard => false;
     public virtual string AutoConfirmText => "Registrar automáticamente en su fecha";
 
+    // Quincenal dividido (salario): el monto es mensual y se reparte entre las dos fechas.
+    public virtual bool CanSplitSemiMonthly => false;
+    [ObservableProperty] public partial bool SplitSemiMonthly { get; set; }
+    [ObservableProperty] public partial bool ShowSplit { get; set; }
+    [ObservableProperty] public partial string SplitInfo { get; set; } = string.Empty;
+    [ObservableProperty] public partial string AmountLabel { get; set; } = "Monto";
+    [ObservableProperty] public partial string Day1Label { get; set; } = "Día del mes";
+
+    partial void OnSplitSemiMonthlyChanged(bool value) => UpdateSplit();
+    partial void OnAmountChanged(string value) => UpdateSplit();
+    partial void OnDay1Changed(string value) => UpdateSplit();
+    partial void OnDay2Changed(string value) => UpdateSplit();
+
+    protected void UpdateSplit()
+    {
+        var semi = (Frequency)(SelectedFrequency?.Value ?? (int)Frequency.Monthly) == Frequency.SemiMonthly;
+        ShowSplit = CanSplitSemiMonthly && semi;
+        var split = ShowSplit && SplitSemiMonthly;
+        AmountLabel = split ? "Monto mensual" : semi ? "Monto de cada quincena" : "Monto";
+        Day1Label = semi ? "Día de la primera quincena" : "Día del mes";
+        var cur = SelectedAccount?.Currency ?? Currency.DOP;
+        if (!semi || !Parse.TryDecimal(Amount, out var a) || a <= 0) { SplitInfo = string.Empty; return; }
+        var d1 = Math.Clamp(Parse.Int(Day1, 15), 1, 31);
+        var d2 = Math.Clamp(Parse.Int(Day2, 30), 1, 31);
+        if (d1 > d2) (d1, d2) = (d2, d1);
+        if (split)
+        {
+            var first = Math.Round(a / 2, 2, MidpointRounding.AwayFromZero);
+            SplitInfo = $"Se recibirán {Money.Format(first, cur)} el día {d1} y {Money.Format(a - first, cur)} el día {d2} (total {Money.Format(a, cur)} al mes).";
+        }
+        else
+            SplitInfo = $"{Money.Format(a, cur)} el día {d1} y otros {Money.Format(a, cur)} el día {d2} (total {Money.Format(a * 2, cur)} al mes).";
+    }
+
+    // Monedas permitidas por la tarjeta elegida (sin doble saldo: solo la suya).
+    public ObservableCollection<PickerOption> CardCurrencies { get; } = [];
+    [ObservableProperty] public partial bool ShowCardCurrency { get; set; }
+
+    partial void OnSelectedCardChanged(CreditCard? value)
+    {
+        var keep = SelectedCardCurrency?.Value;
+        CardCurrencies.Clear();
+        foreach (var o in Options.CardCurrencies(value)) CardCurrencies.Add(o);
+        SelectedCardCurrency = CardCurrencies.FirstOrDefault(o => o.Value == keep) ?? CardCurrencies.FirstOrDefault();
+        ShowCardCurrency = CardCurrencies.Count > 1;
+    }
+
     partial void OnPayWithCardChanged(bool value) => PayWithAccount = !value;
 
     [RelayCommand]
@@ -713,6 +779,7 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
         var f = (Frequency)(value?.Value ?? (int)Frequency.Monthly);
         ShowDay1 = f is Frequency.Monthly or Frequency.SemiMonthly;
         ShowDay2 = f == Frequency.SemiMonthly;
+        UpdateSplit();
         StartDateLabel = f switch
         {
             Frequency.Once => "Fecha",
@@ -727,6 +794,8 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
         if (string.IsNullOrWhiteSpace(Name)) return "Indique una descripción.";
         if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
         if (PayWithCard && SelectedCard is null) return "Seleccione la tarjeta (regístrela primero en Tarjetas).";
+        if (PayWithCard && SelectedCardCurrency is { } cc && !SelectedCard!.Supports((Currency)cc.Value))
+            return Options.CurrencyNotSupported(SelectedCard!);
         if (!PayWithCard && SelectedAccount?.Account is null) return "Seleccione la cuenta asociada (regístrela primero en Cuentas).";
         if (ShowDay1 && Parse.Int(Day1) is < 1 or > 31) return "El día debe estar entre 1 y 31.";
         if (ShowDay2 && Parse.Int(Day2) is < 1 or > 31) return "El segundo día debe estar entre 1 y 31.";
@@ -766,8 +835,9 @@ public abstract class RecurringEditViewModel<T>(Database db) : RecurringFormView
         Day2 = Item.Day2.ToString();
         IsActive = Item.IsActive;
         AutoConfirm = Item.AutoConfirm;
-        SelectedCardCurrency = Options.Find(Currencies, (int)Item.Currency);
+        SplitSemiMonthly = IsExisting ? Item.SplitSemiMonthly : CanSplitSemiMonthly;
         await LoadExtraAsync(Item);
+        SelectedCardCurrency = CardCurrencies.FirstOrDefault(o => o.Value == (int)Item.Currency) ?? CardCurrencies.FirstOrDefault();
     }
 
     protected virtual Task LoadExtraAsync(T item) => Task.CompletedTask;
@@ -796,6 +866,7 @@ public abstract class RecurringEditViewModel<T>(Database db) : RecurringFormView
         Item.Day2 = Math.Clamp(Parse.Int(Day2, 30), 1, 31);
         Item.IsActive = IsActive;
         Item.AutoConfirm = AutoConfirm;
+        Item.SplitSemiMonthly = ShowSplit && SplitSemiMonthly;
         SaveExtra(Item);
         return db.SaveAsync(Item);
     }
@@ -809,6 +880,7 @@ public abstract class RecurringEditViewModel<T>(Database db) : RecurringFormView
 
 public class IncomeEditViewModel(Database db) : RecurringEditViewModel<Income>(db)
 {
+    public override bool CanSplitSemiMonthly => true;
     public override string AccountLabel => "Cuenta donde se recibe";
     protected override string Noun => "ingreso";
     protected override CategoryKind CategoryKind => CategoryKind.Income;

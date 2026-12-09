@@ -34,6 +34,38 @@
                         </BindableLayout.ItemTemplate>
                     </HorizontalStackLayout>
                 </ScrollView>
+                <!-- Método de pago (gastos e ingresos) -->
+                <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowMethods}">
+                    <Label Text="Método de pago" Style="{StaticResource FieldLabel}" />
+                    <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Methods}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ChipOption">
+                                <Button Text="{Binding Name}" Style="{StaticResource Chip}" Margin="0,0,8,8"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MovementEditViewModel}}, Path=SelectMethodCommand, x:DataType=vm:MovementEditViewModel}"
+                                        CommandParameter="{Binding .}">
+                                    <Button.Triggers>
+                                        <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                            <Setter Property="TextColor" Value="White" />
+                                            <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                        </DataTrigger>
+                                    </Button.Triggers>
+                                </Button>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </FlexLayout>
+                </VerticalStackLayout>
+                <!-- Gasto con tarjeta de crédito -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding IsCardExpense}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Tarjeta" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" />
+                    <Label Text="Moneda del consumo" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowExpenseCurrency}" />
+                    <Picker Title="Moneda" ItemsSource="{Binding ExpenseCurrencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedExpenseCurrency}" IsVisible="{Binding ShowExpenseCurrency}" />
+                    <Label Text="Se registra como consumo de la tarjeta; su cuenta se afecta cuando pague la tarjeta." Style="{StaticResource Muted}" FontSize="12" Margin="2,6,0,0" />
+                    </VerticalStackLayout>
+                </Border>
+                <Label Text="{Binding MethodInfo}" IsVisible="{Binding HasMethodInfo}" Style="{StaticResource Muted}" FontSize="12" />
                 <!-- Pago de tarjeta: tarjeta, cuenta de origen y tipo de pago -->
                 <Border Style="{StaticResource Card}" IsVisible="{Binding ShowCard}">
                     <VerticalStackLayout Spacing="2">
@@ -115,11 +147,11 @@
                     <DatePicker Date="{Binding Date}" Format="dd/MM/yyyy" />
                     <Label Text="Descripción (opcional)" Style="{StaticResource FieldLabel}" />
                     <Entry Text="{Binding Description}" Placeholder="Ej. Compra supermercado" />
-                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" IsVisible="{Binding ShowConfirmed}">
                         <Label Text="Ya se realizó (confirmado)" VerticalOptions="Center" />
                         <Switch Grid.Column="1" IsToggled="{Binding IsConfirmed}" />
                     </Grid>
-                    <Label Text="Si lo desmarca, queda como pendiente y se toma en cuenta en la estimación del disponible." Style="{StaticResource Muted}" Margin="2,2,0,0" />
+                    <Label Text="Si lo desmarca, queda como pendiente y se toma en cuenta en la estimación del disponible." Style="{StaticResource Muted}" Margin="2,2,0,0" IsVisible="{Binding ShowConfirmed}" />
                     </VerticalStackLayout>
                 </Border>
 

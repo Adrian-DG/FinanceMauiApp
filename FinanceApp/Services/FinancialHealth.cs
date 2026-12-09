@@ -231,8 +231,8 @@ public class FinancialHealthService(Database db, PlanningService planning)
         var hasHistory = full.Count > 0;
 
         // ------------------------------------------------ Lo programado (equivalente mensual)
-        var plannedIncome = (await db.GetAllAsync<Income>()).Where(Active).Sum(i => Dop(HealthCalculator.MonthlyEquivalent(i.Amount, i.Frequency), i.Currency));
-        var plannedExpenses = (await db.GetAllAsync<RecurringExpense>()).Where(Active).Sum(e => Dop(HealthCalculator.MonthlyEquivalent(e.Amount, e.Frequency), e.Currency));
+        var plannedIncome = (await db.GetAllAsync<Income>()).Where(Active).Sum(i => Dop(RecurrenceCalculator.MonthlyEquivalent(i), i.Currency));
+        var plannedExpenses = (await db.GetAllAsync<RecurringExpense>()).Where(Active).Sum(e => Dop(RecurrenceCalculator.MonthlyEquivalent(e), e.Currency));
         decimal loanPayments = 0, loanBalance = 0;
         foreach (var loan in await db.GetAllAsync<Loan>())
         {

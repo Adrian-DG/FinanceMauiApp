@@ -556,7 +556,7 @@ public static class RecurrenceCalculator
     {
         Frequency.Weekly => item.Amount * 52m / 12m,
         Frequency.Biweekly => item.Amount * 26m / 12m,
-        Frequency.SemiMonthly => item.Amount * 2,
+        Frequency.SemiMonthly => item.SplitSemiMonthly && item.Day1 != item.Day2 ? item.Amount : item.Amount * 2,
         Frequency.Monthly => item.Amount,
         Frequency.Yearly => item.Amount / 12m,
         _ => 0

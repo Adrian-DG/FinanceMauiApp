@@ -22,6 +22,21 @@ public static class Options
         new((int)Currency.USD, "Dólares (US$)")
     ];
 
+    /// <summary>Monedas en que puede operar una tarjeta (ambas solo si tiene doble saldo).</summary>
+    public static IReadOnlyList<PickerOption> CardCurrencies(CreditCard? card) =>
+        card is null ? [] : Currencies.Where(o => card.Supports((Currency)o.Value)).ToList();
+
+    public static string CurrencyNotSupported(CreditCard card) =>
+        $"La tarjeta {card.Name} no tiene doble saldo: solo opera en {(card.MainCurrency == Currency.USD ? "dólares (US$)" : "pesos (RD$)")}. "
+        + "Si tiene saldo en ambas monedas, indique los dos límites en la tarjeta.";
+
+    public static string PaymentMethodName(PaymentMethod m) => m switch
+    {
+        PaymentMethod.Cash => "Efectivo",
+        PaymentMethod.CreditCard => "Tarjeta de crédito",
+        _ => "Transferencia / débito"
+    };
+
     public static IReadOnlyList<PickerOption> Frequencies { get; } =
     [
         new((int)Frequency.Once, "Una vez"),

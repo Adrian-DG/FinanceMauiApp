@@ -244,7 +244,7 @@ public class PlanningService(Database db)
                 {
                     Kind = kind, ItemId = item.Id, Date = d, OccurrenceDate = original, Concept = item.Name,
                     Detail = detail, Currency = item.Currency,
-                    Amount = sign * item.Amount, AccountId = item.AccountId, CategoryId = item.CategoryId,
+                    Amount = sign * item.AmountOn(original), AccountId = item.AccountId, CategoryId = item.CategoryId,
                     ReminderDaysBefore = item.ReminderDaysBefore, CreditCardId = cardId, AutoConfirm = item.AutoConfirm
                 });
             }

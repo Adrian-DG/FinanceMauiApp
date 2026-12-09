@@ -81,6 +81,88 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
     private CardLedger? _cardLedger;
     private bool _loading;
 
+    // ---- Método de pago (gastos e ingresos): transferencia/débito, efectivo o tarjeta de crédito
+    private List<AccountChoice> _allAccounts = [];
+    public ObservableCollection<ChipOption> Methods { get; } = [];
+    [ObservableProperty] public partial PaymentMethod Method { get; set; }
+    [ObservableProperty] public partial bool ShowMethods { get; set; }
+    [ObservableProperty] public partial bool IsCardExpense { get; set; }
+    [ObservableProperty] public partial bool ShowConfirmed { get; set; } = true;
+    [ObservableProperty] public partial string MethodInfo { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasMethodInfo { get; set; }
+    public ObservableCollection<PickerOption> ExpenseCurrencies { get; } = [];
+    [ObservableProperty] public partial PickerOption? SelectedExpenseCurrency { get; set; }
+    [ObservableProperty] public partial bool ShowExpenseCurrency { get; set; }
+
+    /// <summary>La tarjeta como medio de pago solo al registrar un gasto nuevo (queda en la tarjeta, no en la cuenta).</summary>
+    private bool CanPayWithCard => !IsExisting && _scheduled is null && _item.DebtId == 0 && Cards.Count > 0;
+
+    partial void OnSelectedExpenseCurrencyChanged(PickerOption? value) => UpdateCurrencies();
+
+    [RelayCommand]
+    private void SelectMethod(ChipOption? chip)
+    {
+        if (chip is null) return;
+        Method = (PaymentMethod)chip.Value;
+        ApplyMethod();
+    }
+
+    private void BuildMethods()
+    {
+        Methods.Clear();
+        Methods.Add(new ChipOption((int)PaymentMethod.Transfer, Type == MovementType.Income ? "🏦 Transferencia / depósito" : "🏦 Transferencia / débito"));
+        Methods.Add(new ChipOption((int)PaymentMethod.Cash, "💵 Efectivo"));
+        if (Type == MovementType.Expense && CanPayWithCard)
+            Methods.Add(new ChipOption((int)PaymentMethod.CreditCard, "💳 Tarjeta de crédito"));
+        if (Methods.All(m => m.Value != (int)Method)) Method = PaymentMethod.Transfer;
+    }
+
+    /// <summary>Aplica el método: filtra las cuentas (efectivo / bancarias) o muestra la tarjeta.</summary>
+    private void ApplyMethod()
+    {
+        foreach (var m in Methods) m.IsSelected = m.Value == (int)Method;
+        IsCardExpense = ShowMethods && Method == PaymentMethod.CreditCard;
+        ShowMainAccount = !ShowCard && !IsCardExpense;
+        ShowConfirmed = !IsCardExpense;
+        MethodInfo = string.Empty;
+
+        var list = _allAccounts;
+        if (ShowMethods && !IsCardExpense)
+        {
+            var cash = Method == PaymentMethod.Cash;
+            var filtered = _allAccounts.Where(a => (a.Account?.Type == AccountType.Cash) == cash).ToList();
+            if (filtered.Count > 0) list = filtered;
+            else if (_allAccounts.Count > 0)
+                MethodInfo = cash
+                    ? "No tiene una cuenta de efectivo (Cuentas › tipo Efectivo). Elija de qué cuenta salió el dinero."
+                    : "Solo tiene cuentas de efectivo registradas.";
+        }
+        if (IsCardExpense)
+        {
+            UpdateExpenseCurrencies();
+            if (SelectedCard is { } card && !card.IsDualCurrency)
+                MethodInfo = $"Tarjeta sin doble saldo: el consumo se registra en {(card.MainCurrency == Currency.USD ? "dólares" : "pesos")}.";
+        }
+        if (!Accounts.SequenceEqual(list))
+        {
+            var keep = SelectedAccount?.Id;
+            Accounts.Clear();
+            foreach (var a in list) Accounts.Add(a);
+            SelectedAccount = Accounts.FirstOrDefault(a => a.Id == keep) ?? Accounts.FirstOrDefault();
+        }
+        HasMethodInfo = MethodInfo.Length > 0;
+        UpdateCurrencies();
+    }
+
+    private void UpdateExpenseCurrencies()
+    {
+        var keep = SelectedExpenseCurrency?.Value;
+        ExpenseCurrencies.Clear();
+        foreach (var o in Options.CardCurrencies(SelectedCard)) ExpenseCurrencies.Add(o);
+        SelectedExpenseCurrency = ExpenseCurrencies.FirstOrDefault(o => o.Value == keep) ?? ExpenseCurrencies.FirstOrDefault();
+        ShowExpenseCurrency = ExpenseCurrencies.Count > 1;
+    }
+
     public override void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         base.ApplyQueryAttributes(query);
@@ -123,8 +205,9 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
             : _item.DebtId != 0 ? "Abono / cobro de deuda" : "Nuevo movimiento";
         _occurrenceDate = _item.RecurringKind != RecurringKind.None ? _item.OccurrenceDate : null;
 
+        _allAccounts = await AccountChoice.LoadAsync(db);
         Accounts.Clear();
-        foreach (var acc in await AccountChoice.LoadAsync(db))
+        foreach (var acc in _allAccounts)
             Accounts.Add(acc);
         ToAccounts.Clear();
         foreach (var acc in await AccountChoice.LoadAsync(db, "(Ninguna)"))
@@ -146,6 +229,9 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         UpdateScheduledInfo();
 
         await Categories.LoadAsync(db, _item.Type == MovementType.Income ? CategoryKind.Income : CategoryKind.Expense, _item.CategoryId);
+        // Método guardado; los registros anteriores desde una cuenta de efectivo cuentan como efectivo.
+        Method = _item.PaymentMethod == PaymentMethod.Transfer && SelectedAccount?.Account?.Type == AccountType.Cash
+            ? PaymentMethod.Cash : _item.PaymentMethod;
         SetType(_item.Type);
 
         // Tipo de pago: el guardado; si es nuevo y sin monto indicado, el saldo al corte (o el actual si ya se pagó).
@@ -178,7 +264,9 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         ShowToAccount = type is MovementType.Transfer or MovementType.Withdrawal;
         ShowFee = type is MovementType.Transfer or MovementType.Withdrawal;
         ShowCard = type == MovementType.CardPayment;
-        ShowMainAccount = !ShowCard;
+        ShowMethods = type is MovementType.Expense or MovementType.Income;
+        BuildMethods();
+        ApplyMethod();
         IsAmountReadOnly = ShowCard && PaymentKind != CardPaymentKind.Other;
         if (ShowCard && _cardLedger is null && !_loading)
             _ = RefreshCardAsync(recompute: true);
@@ -237,6 +325,11 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
 
     partial void OnSelectedCardChanged(CreditCard? value)
     {
+        if (IsCardExpense) ApplyMethod();
+        // Pago de tarjeta: proponer una cuenta en una moneda que la tarjeta acepte.
+        if (!_loading && ShowCard && value is not null && SelectedAccount is { } acc && !value.Supports(acc.Currency)
+            && Accounts.FirstOrDefault(a => value.Supports(a.Currency)) is { } match)
+            SelectedAccount = match;
         if (!_loading && ShowCard)
         {
             MinimumAmount = string.Empty;
@@ -341,7 +434,7 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
             var due = st.LastCycle.PaymentDue;
             PaymentInfo = $"Corte del {Money.ShortDate(st.LastCycle.Cutoff)} · fecha límite {Money.ShortDate(due)}"
                 + (due < DateTime.Today && bal is { PendingFromCutoff: > 0 } ? " (vencida)" : "")
-                + (cur == Currency.USD && !ledger.HasUsd ? "\n⚠ La tarjeta no tiene saldo en dólares; el pago se aplicará en US$." : "");
+                + (!st.Card.Supports(cur) ? $"\n⚠ {Options.CurrencyNotSupported(st.Card)} Elija una cuenta en esa moneda." : "");
         }
         else PaymentInfo = SelectedCard is null ? "Seleccione la tarjeta a pagar." : string.Empty;
 
@@ -352,7 +445,9 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
 
     private void UpdateCurrencies()
     {
-        CurrencySymbol = Money.Symbol(SelectedAccount?.Currency ?? Currency.DOP);
+        CurrencySymbol = IsCardExpense
+            ? Money.Symbol((Currency)(SelectedExpenseCurrency?.Value ?? 0))
+            : Money.Symbol(SelectedAccount?.Currency ?? Currency.DOP);
         var to = SelectedToAccount?.Account;
         ToCurrencySymbol = Money.Symbol(to?.Currency ?? Currency.DOP);
         ShowToAmount = ShowToAccount && to is not null && SelectedAccount?.Account is { } from && from.Currency != to.Currency;
@@ -360,8 +455,18 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
 
     protected override string? Validate()
     {
+        if (IsCardExpense)
+        {
+            if (SelectedCard is null) return "Seleccione la tarjeta con la que pagó.";
+            if (!Parse.TryDecimal(Amount, out var ca) || ca <= 0) return "Indique un monto mayor que cero.";
+            if (SelectedExpenseCurrency is null || !SelectedCard.Supports((Currency)SelectedExpenseCurrency.Value))
+                return Options.CurrencyNotSupported(SelectedCard);
+            return null;
+        }
         if (SelectedAccount?.Account is null) return "Seleccione la cuenta (regístrela primero en Cuentas).";
         if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
+        if (Type == MovementType.CardPayment && SelectedCard is { } payCard && !payCard.Supports(SelectedAccount.Currency))
+            return Options.CurrencyNotSupported(payCard) + " Pague desde una cuenta en esa moneda.";
         if (ShowFee && !string.IsNullOrWhiteSpace(Fee) && !Parse.TryDecimal(Fee, out _)) return "La comisión no es válida.";
         if (Type == MovementType.Transfer && SelectedToAccount?.Account is null) return "Seleccione la cuenta destino.";
         if (ShowToAccount && SelectedToAccount?.Id == SelectedAccount.Id) return "La cuenta destino debe ser distinta.";
@@ -373,7 +478,24 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
 
     protected override async Task SaveItemAsync()
     {
+        if (IsCardExpense)
+        {
+            // Consumo con tarjeta: se registra en la tarjeta (no mueve la cuenta hasta que se pague la tarjeta).
+            await db.SaveAsync(new CardTransaction
+            {
+                CreditCardId = SelectedCard!.Id,
+                Date = Date.Date,
+                Description = Description.Trim(),
+                Amount = Parse.Decimal(Amount),
+                Currency = (Currency)SelectedExpenseCurrency!.Value,
+                Type = TransactionType.Charge,
+                CategoryId = Categories.SelectedId
+            });
+            return;
+        }
+
         var from = SelectedAccount!.Account!;
+        _item.PaymentMethod = ShowMethods ? Method : PaymentMethod.Transfer;
         var to = ShowToAccount ? SelectedToAccount?.Account : null;
         var amount = Parse.Decimal(Amount);
 

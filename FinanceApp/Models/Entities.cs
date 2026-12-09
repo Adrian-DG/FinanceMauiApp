@@ -33,6 +33,14 @@ public enum LoanFrequency
 }
 
 /// <summary>Tipo de movimiento de una tarjeta de crédito.</summary>
+/// <summary>Medio de pago de un movimiento. CreditCard solo se usa en el formulario (se registra en la tarjeta).</summary>
+public enum PaymentMethod
+{
+    Transfer = 0, // Transferencia / débito
+    Cash = 1,     // Efectivo
+    CreditCard = 2
+}
+
 /// <summary>Cómo se eligió el monto de un pago de tarjeta.</summary>
 public enum CardPaymentKind
 {
@@ -191,6 +199,8 @@ public class AccountMovement : EntityBase
     public int CardTransactionId { get; set; }
     /// <summary>Tipo de pago de tarjeta elegido (saldo al corte, actual, mínimo u otro).</summary>
     public CardPaymentKind CardPaymentKind { get; set; }
+    /// <summary>Medio con que se pagó o recibió (transferencia/débito o efectivo).</summary>
+    public PaymentMethod PaymentMethod { get; set; }
 
     /// <summary>Inversión a la que corresponde (aporte, retiro o rendimiento recibido).</summary>
     public int InvestmentId { get; set; }
@@ -257,6 +267,16 @@ public class CreditCard : EntityBase
 
     public decimal LimitDop { get; set; }
     public decimal LimitUsd { get; set; }
+
+    /// <summary>Opera en pesos: tiene límite en RD$ (o no se indicó ningún límite).</summary>
+    [Ignore] public bool SupportsDop => LimitDop > 0 || LimitUsd <= 0;
+    /// <summary>Opera en dólares: tiene límite en US$.</summary>
+    [Ignore] public bool SupportsUsd => LimitUsd > 0;
+    /// <summary>Doble saldo (pesos y dólares).</summary>
+    [Ignore] public bool IsDualCurrency => SupportsDop && SupportsUsd;
+    public bool Supports(Currency c) => c == Currency.USD ? SupportsUsd : SupportsDop;
+    /// <summary>Moneda única de la tarjeta (si no es de doble saldo).</summary>
+    [Ignore] public Currency MainCurrency => SupportsDop ? Currency.DOP : Currency.USD;
 
     /// <summary>Pago mínimo del último estado de cuenta (lo indica el usuario), válido para el corte <see cref="MinimumPaymentCutoff"/>.</summary>
     public decimal MinimumPaymentDop { get; set; }
@@ -385,6 +405,8 @@ public abstract class RecurringItem : EntityBase
     public int Day1 { get; set; } = 15;
     /// <summary>Segundo día del mes (quincenal).</summary>
     public int Day2 { get; set; } = 30;
+    /// <summary>Quincenal: el monto es mensual y se divide entre las dos quincenas.</summary>
+    public bool SplitSemiMonthly { get; set; }
     public bool IsActive { get; set; } = true;
 
     /// <summary>Cuenta asociada (donde entra el ingreso o de donde sale el gasto).</summary>
@@ -401,6 +423,20 @@ public static class RecurringItemExtensions
     /// <summary>Tipo de ocurrencia (no se guarda en la base de datos).</summary>
     public static RecurringKind KindOf(this RecurringItem item) =>
         item is Income ? RecurringKind.Income : RecurringKind.Expense;
+
+    /// <summary>Monto de una ocurrencia: si es quincenal dividido, la mitad (la segunda quincena lleva el centavo sobrante).</summary>
+    public static decimal AmountOn(this RecurringItem item, DateTime occurrence)
+    {
+        if (item.Frequency != Frequency.SemiMonthly || !item.SplitSemiMonthly || item.Day1 == item.Day2) return item.Amount;
+        var first = Math.Round(item.Amount / 2, 2, MidpointRounding.AwayFromZero);
+        var firstDay = Math.Min(item.Day1, item.Day2);
+        var isFirst = occurrence.Day <= Math.Min(firstDay, DateTime.DaysInMonth(occurrence.Year, occurrence.Month));
+        return isFirst ? first : item.Amount - first;
+    }
+
+    /// <summary>Monto que se recibe/paga en cada fecha (para mostrar).</summary>
+    public static decimal PerOccurrence(this RecurringItem item) =>
+        item.Frequency == Frequency.SemiMonthly && item.SplitSemiMonthly && item.Day1 != item.Day2 ? item.Amount / 2 : item.Amount;
 }
 
 [Table("Incomes")]

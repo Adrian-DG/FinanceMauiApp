@@ -159,7 +159,7 @@ public abstract class RecurringListViewModel<T>(Database db) : ListViewModelBase
                 string.Join(" · ", new[] { PaidWith(i), categories.GetValueOrDefault(i.CategoryId) }.Where(x => !string.IsNullOrEmpty(x)))
             }),
             Right = Money.Format(i.Amount, i.Currency),
-            RightDetail = Options.FrequencyName(i.Frequency),
+            RightDetail = i.Frequency == Frequency.SemiMonthly && i.SplitSemiMonthly ? "Mensual · " + Money.Format(i.PerOccurrence(), i.Currency) + " por quincena" : Options.FrequencyName(i.Frequency),
             Badge = !i.IsActive ? "Inactivo" : i.AutoConfirm ? "Automático" : string.Empty,
             Tone = i.IsActive ? AmountTone : Tone.Neutral
         });
