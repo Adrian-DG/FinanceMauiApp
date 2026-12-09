@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Logo de Mis Finanzas para usar dentro de la app (cuadro redondeado con el símbolo). -->
+<svg width="96" height="96" viewBox="0 0 456 456" version="1.1" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#14897F" />
+            <stop offset="1" stop-color="#0B5C55" />
+        </linearGradient>
+    </defs>
+    <rect x="0" y="0" width="456" height="456" rx="104" fill="url(#bg)" />
+    <g transform="translate(228,228) scale(1.25) translate(-228,-228)">
+        <rect x="128" y="262" width="52" height="84" rx="14" fill="#FFFFFF" fill-opacity="0.72" />
+        <rect x="202" y="214" width="52" height="132" rx="14" fill="#FFFFFF" fill-opacity="0.86" />
+        <rect x="276" y="166" width="52" height="180" rx="14" fill="#FFFFFF" />
+        <polyline points="118,238 182,186 232,212 316,134" fill="none" stroke="#0F766E" stroke-width="30" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M 340,110 L 286,118 L 332,164 Z" fill="#0F766E" stroke="#0F766E" stroke-width="18" stroke-linejoin="round" />
+        <polyline points="118,238 182,186 232,212 316,134" fill="none" stroke="#E0B53A" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M 340,110 L 286,118 L 332,164 Z" fill="#E0B53A" stroke="#E0B53A" stroke-width="6" stroke-linejoin="round" />
+    </g>
+</svg>

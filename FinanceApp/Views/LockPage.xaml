@@ -9,7 +9,7 @@
 
     <ScrollView>
         <VerticalStackLayout Padding="24,48,24,24" Spacing="14" MaximumWidthRequest="420" VerticalOptions="Center">
-            <Label Text="🔒" FontSize="48" HorizontalOptions="Center" />
+            <Image Source="logo.png" WidthRequest="88" HeightRequest="88" HorizontalOptions="Center" SemanticProperties.Description="Logo de Mis Finanzas" />
             <Label Text="Mis Finanzas" Style="{StaticResource Strong}" FontSize="24" HorizontalOptions="Center" />
 
             <!-- Iniciar sesión -->
