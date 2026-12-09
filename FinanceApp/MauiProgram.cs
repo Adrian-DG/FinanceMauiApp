@@ -61,6 +61,7 @@ public static class MauiProgram
         builder.Services.AddTransient<MovementEditViewModel>().AddTransient<MovementEditPage>();
         builder.Services.AddTransient<SubscriptionEditViewModel>().AddTransient<SubscriptionEditPage>();
         builder.Services.AddTransient<DebtEditViewModel>().AddTransient<DebtEditPage>();
+        builder.Services.AddTransient<LoanSimulatorViewModel>().AddTransient<LoanSimulatorPage>();
 
 #if DEBUG
         builder.Logging.AddDebug();

@@ -154,5 +154,8 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
 
     [RelayCommand]
     private Task Edit() => GoToAsync($"{Routes.LoanEdit}?id={_id}");
+
+    [RelayCommand]
+    private Task Simulate() => GoToAsync($"{Routes.LoanSimulator}?id={_id}");
 }
 

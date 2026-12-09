@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.LoanSimulatorPage"
+                x:DataType="vm:LoanSimulatorViewModel"
+                Title="{Binding Title}">
+
+    <CollectionView ItemsSource="{Binding Rows}" SelectionMode="None">
+        <CollectionView.Header>
+            <VerticalStackLayout Padding="16,12" Spacing="12" MaximumWidthRequest="680">
+
+                <Border Style="{StaticResource Card}" IsVisible="{Binding NoLoans}">
+                    <Label Text="No hay préstamos registrados. Regístrelo en Más › Préstamos para poder simular abonos." Style="{StaticResource Muted}" />
+                </Border>
+
+                <!-- Préstamo -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasLoan}">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Préstamo" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="Seleccione un préstamo" ItemsSource="{Binding Loans}" ItemDisplayBinding="{Binding Name, x:DataType=models:Loan}" SelectedItem="{Binding SelectedLoan}" />
+                        <Label Text="{Binding LoanInfo}" Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Abonos -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasLoan}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Abonos extraordinarios" Style="{StaticResource Strong}" />
+                        <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Types}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipOption">
+                                    <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LoanSimulatorViewModel}}, Path=SelectTypeCommand, x:DataType=vm:LoanSimulatorViewModel}"
+                                            CommandParameter="{Binding .}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                                <Setter Property="TextColor" Value="White" />
+                                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                            <Label Text="Monto del abono" Style="{StaticResource FieldLabel}" />
+                            <Label Grid.Column="1" Text="Con la cuota #" Style="{StaticResource FieldLabel}" />
+                            <Entry Grid.Row="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                            <Entry Grid.Row="1" Grid.Column="1" Text="{Binding AtInstallment}" Keyboard="Numeric" />
+                        </Grid>
+                        <Label Text="{Binding AtInstallmentHint}" Style="{StaticResource Muted}" FontSize="12" />
+                        <Label Text="Repetir" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="Repetir" ItemsSource="{Binding Repeats}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedRepeat}" />
+                        <Button Text="+ Agregar abono" Command="{Binding AddExtraCommand}" Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" />
+
+                        <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding Extras}" IsVisible="{Binding HasExtras}" Margin="0,6,0,0">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ExtraPaymentRow">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <Label Text="{Binding Text}" VerticalOptions="Center" />
+                                        <Button Grid.Column="1" Text="Quitar" Style="{StaticResource SecondaryButton}" FontSize="12" MinimumHeightRequest="34" Padding="10,4"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LoanSimulatorViewModel}}, Path=RemoveExtraCommand, x:DataType=vm:LoanSimulatorViewModel}"
+                                                CommandParameter="{Binding .}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+
+                        <Label Text="Con los abonos a capital prefiero…" Style="{StaticResource FieldLabel}" Margin="0,6,0,0" />
+                        <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Strategies}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipOption">
+                                    <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LoanSimulatorViewModel}}, Path=SelectStrategyCommand, x:DataType=vm:LoanSimulatorViewModel}"
+                                            CommandParameter="{Binding .}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                                <Setter Property="TextColor" Value="White" />
+                                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                        <Label Text="Reducir plazo: mantiene la cuota y termina antes (ahorra más intereses). Reducir cuota: mantiene el plazo y paga menos cada mes." Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Resultado -->
+                <Border Style="{StaticResource HeroCard}" IsVisible="{Binding HasLoan}">
+                    <Label Text="{Binding Verdict}" TextColor="White" FontFamily="OpenSansSemibold" FontSize="16" />
+                </Border>
+
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasLoan}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                        <Label Grid.Column="1" Text="Actual" Style="{StaticResource Muted}" FontSize="12" HorizontalTextAlignment="End" />
+                        <Label Grid.Column="2" Text="Con abonos" Style="{StaticResource Muted}" FontSize="12" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="1" Text="Cuota" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding PaymentBefore}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="1" Grid.Column="2" Text="{Binding PaymentAfter}" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="2" Text="Cuotas pendientes" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="2" Grid.Column="1" Text="{Binding RemainingBefore}" HorizontalTextAlignment="End" FontSize="13" />
+                        <Label Grid.Row="2" Grid.Column="2" Text="{Binding RemainingAfter}" Style="{StaticResource Strong}" HorizontalTextAlignment="End" FontSize="13" />
+
+                        <Label Grid.Row="3" Text="Termina" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="3" Grid.Column="1" Text="{Binding EndBefore}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="3" Grid.Column="2" Text="{Binding EndAfter}" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+
+                        <Label Grid.Row="4" Text="Intereses por pagar" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="4" Grid.Column="1" Text="{Binding InterestBefore}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="4" Grid.Column="2" Text="{Binding InterestAfter}" Style="{StaticResource Strong}" HorizontalTextAlignment="End">
+                            <Label.Triggers>
+                                <DataTrigger TargetType="Label" Binding="{Binding IsSaving}" Value="True">
+                                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Positive}, Dark={StaticResource PositiveDark}}" />
+                                </DataTrigger>
+                            </Label.Triggers>
+                        </Label>
+
+                        <Label Grid.Row="5" Text="Total por desembolsar" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="5" Grid.Column="1" Text="{Binding OutlayBefore}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="5" Grid.Column="2" Text="{Binding OutlayAfter}" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+                    </Grid>
+                </Border>
+
+                <Label Text="{Binding InterestNote}" IsVisible="{Binding HasInterestNote}" Style="{StaticResource Muted}" FontSize="12" Margin="4,0" />
+                <Label Text="Simulación orientativa: el banco puede aplicar penalidades o redondeos distintos. Total por desembolsar incluye cuotas y abonos desde la próxima cuota." Style="{StaticResource Muted}" FontSize="12" Margin="4,0" />
+                <Button Text="Ver préstamo" Command="{Binding OpenLoanCommand}" Style="{StaticResource SecondaryButton}" IsVisible="{Binding HasLoan}" />
+                <Label Text="Tabla simulada" Style="{StaticResource SectionTitle}" IsVisible="{Binding HasLoan}" />
+            </VerticalStackLayout>
+        </CollectionView.Header>
+        <CollectionView.ItemTemplate>
+            <DataTemplate x:DataType="vm:SimulatedRowView">
+                <Grid Padding="16,8" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                    <Label Text="{Binding Number}" Style="{StaticResource Strong}" FontSize="14" />
+                    <Label Grid.Column="1" Text="{Binding Payment}" Style="{StaticResource Strong}" FontSize="14" />
+                    <Label Grid.Row="1" Text="{Binding Date}" Style="{StaticResource Muted}" FontSize="12" />
+                    <Label Grid.Row="1" Grid.Column="1" Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" HorizontalTextAlignment="End" />
+                    <Label Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding ExtraText}" IsVisible="{Binding HasExtra}" FontSize="12" FontFamily="OpenSansSemibold"
+                           TextColor="{AppThemeBinding Light={StaticResource Positive}, Dark={StaticResource PositiveDark}}" />
+                </Grid>
+            </DataTemplate>
+        </CollectionView.ItemTemplate>
+    </CollectionView>
+</views:BasePage>

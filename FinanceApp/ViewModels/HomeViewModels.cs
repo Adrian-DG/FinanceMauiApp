@@ -288,6 +288,7 @@ public partial class MoreViewModel : BaseViewModel
         new("📺", "Suscripciones", "Netflix, Spotify, iCloud…", Routes.Subscriptions),
         new("🤝", "Deudas", "Lo que debo y lo que me deben", Routes.Debts),
         new("🏛", "Préstamos", "Cuotas y amortización", Routes.Loans),
+        new("🧮", "Simulador de préstamos", "¿Cuánto ahorro si abono a capital?", Routes.LoanSimulator),
         new("🏷", "Categorías", "Categorías y subcategorías", Routes.Categories),
         new("🏦", "Bancos", "Instituciones bancarias", Routes.Banks),
         new("⚙", "Ajustes", "Recordatorios, tasa del dólar, feriados", Routes.Settings)
