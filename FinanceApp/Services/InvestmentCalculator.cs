@@ -6,7 +6,14 @@ namespace FinanceApp.Services;
 /// Un valor actualizado comparado con el anterior: el cambio descuenta los aportes y retiros
 /// hechos entre ambos (no es ganancia poner más dinero).
 /// </summary>
-public record ValuationPoint(int EntryId, DateTime Date, decimal Value, decimal Change, decimal? ChangePercent, int Days);
+public record ValuationPoint(int EntryId, DateTime Date, decimal Value, decimal Change, decimal? ChangePercent, int Days)
+{
+    /// <summary>
+    /// Tasa anual equivalente del período (simple, base 365, como la reportan las AFI):
+    /// % de cambio × 365 / días. Null si no hay base o el período es de 0 días.
+    /// </summary>
+    public decimal? AnnualRate => ChangePercent is { } r && Days > 0 ? r * 365m / Days : null;
+}
 
 public record InvestmentSummary(
     decimal Contributed,
@@ -15,8 +22,11 @@ public record InvestmentSummary(
     decimal CurrentValue,
     DateTime? LastValuationDate,
     bool IsEstimated,
-    IReadOnlyList<ValuationPoint> Valuations)
+    IReadOnlyList<ValuationPoint> Valuations,
+    decimal? AnnualReturn = null)
 {
+    // AnnualReturn: rendimiento anual efectivo (TIR) considerando fechas y montos de aportes,
+    // retiros y rendimientos cobrados hasta el valor actual. Null si no se puede calcular.
     /// <summary>Dinero puesto neto (aportes − retiros).</summary>
     public decimal NetInvested => Contributed - Withdrawn;
     public bool HasValuation => LastValuationDate is not null;
@@ -97,6 +107,51 @@ public static class InvestmentCalculator
             }
         }
 
-        return new InvestmentSummary(contributed, withdrawn, distributions, current, lastDate, estimated, points);
+        decimal? annual = null;
+        if (lastDate is not null || estimated)
+        {
+            var list = Ordered(entries);
+            var flows = new List<(DateTime Date, double Amount)>();
+            foreach (var e in list)
+            {
+                switch (e.Type)
+                {
+                    case InvestmentEntryType.Contribution: flows.Add((e.Date.Date, -(double)e.Amount)); break;
+                    case InvestmentEntryType.Withdrawal: flows.Add((e.Date.Date, (double)e.Amount)); break;
+                    case InvestmentEntryType.Distribution: flows.Add((e.Date.Date, (double)e.Amount)); break;
+                }
+            }
+            // El valor actual se toma como si se rescatara hoy (estimado) o en la fecha del último registro.
+            var end = estimated ? day : list.Max(e => e.Date.Date);
+            flows.Add((end, (double)current));
+            annual = Xirr(flows);
+        }
+
+        return new InvestmentSummary(contributed, withdrawn, distributions, current, lastDate, estimated, points, annual);
+    }
+
+    /// <summary>
+    /// Tasa interna de retorno anual (base 365) por bisección. Requiere al menos 7 días
+    /// entre el primer y el último flujo, y flujos de signo opuesto.
+    /// </summary>
+    public static decimal? Xirr(IReadOnlyList<(DateTime Date, double Amount)> flows)
+    {
+        if (flows.Count < 2 || !flows.Any(f => f.Amount < 0) || !flows.Any(f => f.Amount > 0)) return null;
+        var t0 = flows.Min(f => f.Date);
+        if ((flows.Max(f => f.Date) - t0).TotalDays < 7) return null;
+
+        double Npv(double rate) => flows.Sum(f => f.Amount / Math.Pow(1 + rate, (f.Date - t0).TotalDays / 365.0));
+
+        double lo = -0.99, hi = 10; // −99 % a +1000 % anual
+        double fLo = Npv(lo), fHi = Npv(hi);
+        if (double.IsNaN(fLo) || double.IsNaN(fHi) || Math.Sign(fLo) == Math.Sign(fHi)) return null;
+        for (var i = 0; i < 200 && hi - lo > 1e-10; i++)
+        {
+            var mid = (lo + hi) / 2;
+            var fMid = Npv(mid);
+            if (Math.Sign(fMid) == Math.Sign(fLo)) { lo = mid; fLo = fMid; }
+            else hi = mid;
+        }
+        return (decimal)Math.Round((lo + hi) / 2, 6);
     }
 }

@@ -21,7 +21,7 @@
                     <VerticalStackLayout Spacing="6">
                         <Label Text="Valor actual" Style="{StaticResource Muted}" />
                         <Label Text="{Binding CurrentValue}" FontSize="26" FontFamily="OpenSansSemibold" />
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="4">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
                             <Label Text="Invertido (neto)" Style="{StaticResource Muted}" />
                             <Label Grid.Column="1" Text="{Binding NetInvested}" HorizontalTextAlignment="End" />
                             <Label Grid.Row="1" Text="Ganancia" Style="{StaticResource Muted}" />
@@ -35,6 +35,8 @@
                                     </DataTrigger>
                                 </Label.Triggers>
                             </Label>
+                            <Label Grid.Row="2" Text="Rendimiento anual (TIR)" Style="{StaticResource Muted}" IsVisible="{Binding HasAnnualReturn}" />
+                            <Label Grid.Row="2" Grid.Column="1" Text="{Binding AnnualReturnText}" IsVisible="{Binding HasAnnualReturn}" HorizontalTextAlignment="End" />
                         </Grid>
                         <Label Text="{Binding Breakdown}" Style="{StaticResource Muted}" FontSize="12" />
                         <Label Text="{Binding LastChange}" FontSize="13" />

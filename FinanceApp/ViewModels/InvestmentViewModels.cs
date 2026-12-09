@@ -14,6 +14,16 @@ internal static class InvestmentText
     public static string Percent(decimal? p) =>
         p is { } v ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v * 100).ToString("0.##") + " %" : string.Empty;
 
+    /// <summary>"≈ 8.5 % anual" a partir de una tasa en fracción (0.085).</summary>
+    public static string Annual(decimal? rate) =>
+        rate is { } r ? $"≈ {(r < 0 ? "−" : "")}{Math.Abs(r * 100):0.##} % anual" : string.Empty;
+
+    /// <summary>Cambio de un valor actualizado: monto, %, días y tasa anual equivalente.</summary>
+    public static string Change(ValuationPoint p, Currency c) =>
+        Signed(p.Change, c) + (p.ChangePercent is { } ? $" ({Percent(p.ChangePercent)})" : "")
+        + (p.Days > 0 ? $" en {p.Days} días" : "")
+        + (p.AnnualRate is { } ? $" · {Annual(p.AnnualRate)}" : "");
+
     public static string Gain(InvestmentSummary s, Currency c) =>
         s.HasValuation || s.IsEstimated
             ? Signed(s.Gain, c) + (s.GainPercent is { } ? $" ({Percent(s.GainPercent)})" : "")
@@ -75,8 +85,7 @@ public class InvestmentEntryRow
     public string DateText => Money.ShortDate(Entry.Date);
     public string Title => Options.EntryTypeName(Entry.Type) + (HasAccount ? " · cuenta" : "");
     public string Detail => Entry.Type == InvestmentEntryType.Valuation && Point is { } p
-        ? $"Cambio: {InvestmentText.Signed(p.Change, Currency)}" + (p.ChangePercent is { } ? $" ({InvestmentText.Percent(p.ChangePercent)})" : "")
-          + (p.Days > 0 ? $" en {p.Days} días" : "")
+        ? $"Cambio: {InvestmentText.Change(p, Currency)}"
         : Entry.Notes ?? string.Empty;
     public bool HasDetail => !string.IsNullOrWhiteSpace(Detail);
     public string AmountText => Entry.Type switch
@@ -105,6 +114,8 @@ public partial class InvestmentDetailViewModel(Database db) : BaseViewModel, IQu
     [ObservableProperty] public partial bool GainNegative { get; set; }
     [ObservableProperty] public partial string Breakdown { get; set; } = string.Empty;
     [ObservableProperty] public partial string LastChange { get; set; } = string.Empty;
+    [ObservableProperty] public partial string AnnualReturnText { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasAnnualReturn { get; set; }
     [ObservableProperty] public partial string AutoText { get; set; } = string.Empty;
     [ObservableProperty] public partial bool HasAuto { get; set; }
 
@@ -137,10 +148,12 @@ public partial class InvestmentDetailViewModel(Database db) : BaseViewModel, IQu
         if (s.Distributions > 0) parts.Add($"rendimientos cobrados {Money.Format(s.Distributions, c)}");
         Breakdown = string.Join(" · ", parts);
         LastChange = s.LastChange is { } p
-            ? $"Última actualización {Money.ShortDate(p.Date)}: {InvestmentText.Signed(p.Change, c)}"
-              + (p.ChangePercent is { } ? $" ({InvestmentText.Percent(p.ChangePercent)})" : "")
-              + " respecto al valor anterior"
+            ? $"Última actualización {Money.ShortDate(p.Date)}: {InvestmentText.Change(p, c)}"
             : "Registre el valor actual (según su estado de cuenta) para calcular la ganancia.";
+        HasAnnualReturn = s.AnnualReturn is not null;
+        AnnualReturnText = s.AnnualReturn is { } ar
+            ? $"{(ar < 0 ? "−" : ar > 0 ? "+" : "")}{Math.Abs(ar * 100):0.##} %"
+            : string.Empty;
         if (s.IsEstimated)
             LastChange += $"\n* Estimado con la tasa de {inv.AnnualRate:0.##} % desde el último valor conocido.";
 
@@ -460,8 +473,12 @@ public partial class InvestmentEntryEditViewModel(Database db) : EditViewModelBa
         if (p is null) { Preview = string.Empty; return; }
         var cur = _investment.Currency;
         Preview = (s.Valuations.Count > 1 ? "Respecto al valor anterior: " : "Respecto a lo aportado: ")
-            + InvestmentText.Signed(p.Change, cur) + (p.ChangePercent is { } ? $" ({InvestmentText.Percent(p.ChangePercent)})" : "")
-            + $"\nGanancia total: {InvestmentText.Signed(s.Gain, cur)}" + (s.GainPercent is { } ? $" ({InvestmentText.Percent(s.GainPercent)})" : "");
+            + InvestmentText.Change(p, cur)
+            + $"\nGanancia total: {InvestmentText.Signed(s.Gain, cur)}" + (s.GainPercent is { } ? $" ({InvestmentText.Percent(s.GainPercent)})" : "")
+            + (s.AnnualReturn is { } ar ? $"\nRendimiento anual de la inversión: {InvestmentText.Annual(ar)}" : "")
+            + (_investment.AnnualRate > 0 && p.AnnualRate is { } pr
+                ? $"\nTasa de referencia: {_investment.AnnualRate:0.##} % ({(pr * 100 >= _investment.AnnualRate ? "por encima" : "por debajo")})"
+                : "");
     }
 
     protected override string? Validate()
