@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.SecurityPage"
+                x:DataType="vm:SecurityViewModel"
+                Title="{Binding Title}">
+    <ScrollView>
+        <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+            <Label Text="{Binding StatusText}" Style="{StaticResource Muted}" />
+
+            <!-- Activar protección -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding IsDisabled}">
+                <VerticalStackLayout Spacing="4">
+                    <Label Text="Activar protección" Style="{StaticResource Strong}" />
+                    <Label Text="Usuario" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding NewUserName}" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+                    <Label Text="Clave (mínimo 6 caracteres)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding NewPassword}" IsPassword="True" />
+                    <Label Text="Confirmar clave" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding ConfirmPassword}" IsPassword="True" />
+                    <Label Text="Al activarla se mostrará un código de recuperación para entrar si olvida la clave. Después podrá activar el desbloqueo con huella." Style="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0" />
+                    <Button Text="Activar protección" Command="{Binding EnableCommand}" Margin="0,8,0,0" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Biometría -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding IsEnabled}">
+                <VerticalStackLayout Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="{Binding BiometricLabel}" Style="{StaticResource Strong}" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding BiometricEnabled}" IsEnabled="{Binding BiometricAvailable}" />
+                    </Grid>
+                    <Label Text="{Binding BiometricHint}" Style="{StaticResource Muted}" FontSize="12" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Cambios que requieren la clave actual -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding IsEnabled}">
+                <VerticalStackLayout Spacing="4">
+                    <Label Text="Clave actual" Style="{StaticResource Strong}" />
+                    <Label Text="Necesaria para cambiar la clave, generar un nuevo código de recuperación o desactivar la protección." Style="{StaticResource Muted}" FontSize="12" />
+                    <Entry Text="{Binding CurrentPassword}" IsPassword="True" Placeholder="Clave actual" />
+
+                    <Label Text="Cambiar clave" Style="{StaticResource Strong}" Margin="0,12,0,0" />
+                    <Label Text="Clave nueva" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding ChangedPassword}" IsPassword="True" />
+                    <Label Text="Confirmar clave nueva" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding ChangedConfirm}" IsPassword="True" />
+                    <Button Text="Cambiar clave" Command="{Binding ChangePasswordCommand}" Margin="0,8,0,0" />
+
+                    <Button Text="Generar nuevo código de recuperación" Command="{Binding NewRecoveryCodeCommand}" Style="{StaticResource SecondaryButton}" Margin="0,12,0,0" />
+                    <Button Text="Desactivar protección" Command="{Binding DisableCommand}" Style="{StaticResource DangerButton}" Margin="0,8,0,0" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Style="{StaticResource Muted}" FontSize="12" Margin="4,0"
+                   Text="La clave y el código se guardan cifrados con un hash irreversible en este dispositivo. La protección impide abrir la app sin autenticarse; no cifra el archivo de datos." />
+        </VerticalStackLayout>
+    </ScrollView>
+</views:BasePage>

@@ -28,4 +28,5 @@ public static class Routes
     public const string Subscriptions = "subscriptions";
     public const string Debts = "debts";
     public const string LoanSimulator = "loansimulator";
+    public const string Security = "security";
 }

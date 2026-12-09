@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+             x:Class="FinanceApp.Views.LockPage"
+             x:DataType="vm:LockViewModel"
+             Shell.NavBarIsVisible="False"
+             Title="Mis Finanzas">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="24,48,24,24" Spacing="14" MaximumWidthRequest="420" VerticalOptions="Center">
+            <Label Text="🔒" FontSize="48" HorizontalOptions="Center" />
+            <Label Text="Mis Finanzas" Style="{StaticResource Strong}" FontSize="24" HorizontalOptions="Center" />
+
+            <!-- Iniciar sesión -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding IsLoginMode}">
+                <VerticalStackLayout Spacing="4">
+                    <Label Text="Usuario" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding UserName}" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" Keyboard="Plain" />
+                    <Label Text="Clave" Style="{StaticResource FieldLabel}" />
+                    <Entry x:Name="PasswordEntry" Text="{Binding Password}" IsPassword="True" ReturnCommand="{Binding LoginCommand}" />
+                    <Button Text="Entrar" Command="{Binding LoginCommand}" Margin="0,10,0,0" />
+                    <Button Text="{Binding BiometricButtonText}" Command="{Binding UseBiometricCommand}" IsVisible="{Binding CanUseBiometric}" Style="{StaticResource SecondaryButton}" />
+                    <Button Text="¿Olvidó su clave?" Command="{Binding StartRecoveryCommand}" BackgroundColor="Transparent" TextColor="{StaticResource Primary}" FontSize="13" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Recuperar acceso -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding IsRecoveryMode}">
+                <VerticalStackLayout Spacing="4">
+                    <Label Text="Recuperar acceso" Style="{StaticResource Strong}" />
+                    <Label Text="Código de recuperación" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding RecoveryCode}" Placeholder="XXXX-XXXX-XXXX" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+                    <Label Text="Clave nueva" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding NewPassword}" IsPassword="True" />
+                    <Label Text="Confirmar clave nueva" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding ConfirmPassword}" IsPassword="True" ReturnCommand="{Binding RecoverCommand}" />
+                    <Button Text="Cambiar clave y entrar" Command="{Binding RecoverCommand}" Margin="0,10,0,0" />
+                    <Button Text="Volver" Command="{Binding CancelRecoveryCommand}" Style="{StaticResource SecondaryButton}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <Label Text="{Binding InfoText}" IsVisible="{Binding HasInfo}" Style="{StaticResource Muted}" HorizontalTextAlignment="Center" />
+            <Label Text="{Binding ErrorText}" IsVisible="{Binding HasError}" HorizontalTextAlignment="Center" FontFamily="OpenSansSemibold"
+                   TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+            <ActivityIndicator IsRunning="{Binding IsBusy}" IsVisible="{Binding IsBusy}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

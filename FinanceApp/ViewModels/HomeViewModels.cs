@@ -291,6 +291,7 @@ public partial class MoreViewModel : BaseViewModel
         new("🧮", "Simulador de préstamos", "¿Cuánto ahorro si abono a capital?", Routes.LoanSimulator),
         new("🏷", "Categorías", "Categorías y subcategorías", Routes.Categories),
         new("🏦", "Bancos", "Instituciones bancarias", Routes.Banks),
+        new("🔒", "Seguridad y acceso", "Usuario, clave y huella", Routes.Security),
         new("⚙", "Ajustes", "Recordatorios, tasa del dólar, feriados", Routes.Settings)
     ];
 

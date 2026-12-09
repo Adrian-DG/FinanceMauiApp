@@ -7,19 +7,46 @@ public partial class App : Application
 {
     private readonly ReminderService _reminders;
     private readonly PlanningService _planning;
+    private readonly AppLockService _lock;
+    private readonly IServiceProvider _services;
+    private AppShell? _shell;
+    private Window? _window;
 
-    public App(ReminderService reminders, PlanningService planning)
+    public App(ReminderService reminders, PlanningService planning, AppLockService appLock, IServiceProvider services)
     {
         InitializeComponent();
         _reminders = reminders;
         _planning = planning;
+        _lock = appLock;
+        _services = services;
         var culture = CultureInfo.GetCultureInfo("es-DO");
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
     }
 
-    protected override Window CreateWindow(IActivationState? activationState) =>
-        new(new AppShell()) { Title = "Mis Finanzas" };
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        _shell = new AppShell();
+        // Con la protección activa, la app arranca en la pantalla de bloqueo.
+        _window = new Window(_lock.IsEnabled ? CreateLockPage() : _shell) { Title = "Mis Finanzas" };
+        if (!_lock.IsEnabled) _lock.MarkUnlocked();
+        return _window;
+    }
+
+    private Page CreateLockPage()
+    {
+        var page = _services.GetRequiredService<Views.LockPage>();
+        if (page.BindingContext is ViewModels.LockViewModel vm)
+            vm.Unlocked = ShowApp;
+        return page;
+    }
+
+    /// <summary>Vuelve a la app (la misma instancia de Shell, conservando la navegación).</summary>
+    private void ShowApp()
+    {
+        if (_window is not null && _shell is not null)
+            _window.Page = _shell;
+    }
 
     protected override async void OnStart()
     {
@@ -28,9 +55,18 @@ public partial class App : Application
         await SetUpRemindersAsync();
     }
 
+    protected override void OnSleep()
+    {
+        base.OnSleep();
+        _lock.MarkSleep();
+    }
+
     protected override async void OnResume()
     {
         base.OnResume();
+        // Volver a pedir la clave si estuvo un rato en segundo plano.
+        if (_lock.ShouldLockOnResume() && _window is not null)
+            _window.Page = CreateLockPage();
         await AutoConfirmAsync();
         await SetUpRemindersAsync();
     }

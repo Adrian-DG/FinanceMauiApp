@@ -71,6 +71,11 @@
 		<PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
 	</ItemGroup>
 
+	<!-- Desbloqueo con huella (BiometricPrompt): Android -->
+	<ItemGroup Condition="$(TargetFramework.Contains('-android'))">
+		<PackageReference Include="Xamarin.AndroidX.Biometric" Version="1.1.0.30" />
+	</ItemGroup>
+
 	<!-- Notificaciones locales (recordatorios): solo Android / iOS -->
 	<ItemGroup Condition="$(TargetFramework.Contains('-android')) or $(TargetFramework.Contains('-ios'))">
 		<PackageReference Include="Plugin.LocalNotification" Version="14.2.0" />

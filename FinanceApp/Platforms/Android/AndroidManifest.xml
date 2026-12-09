@@ -9,4 +9,6 @@
 	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 	<uses-permission android:name="android.permission.WAKE_LOCK" />
 	<uses-permission android:name="android.permission.VIBRATE" />
+	<!-- Desbloqueo con huella -->
+	<uses-permission android:name="android.permission.USE_BIOMETRIC" />
 </manifest>

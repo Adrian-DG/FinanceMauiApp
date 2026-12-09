@@ -29,6 +29,9 @@ public static class MauiProgram
         builder.Services.AddSingleton<Database>();
         builder.Services.AddSingleton<PlanningService>();
         builder.Services.AddSingleton<ReminderService>();
+        builder.Services.AddSingleton<AppLockService>();
+        builder.Services.AddSingleton<BiometricService>();
+        builder.Services.AddTransient<LockViewModel>().AddTransient<LockPage>();
 
         // Pestañas
         builder.Services.AddTransient<DashboardViewModel>().AddTransient<DashboardPage>();
@@ -62,6 +65,7 @@ public static class MauiProgram
         builder.Services.AddTransient<SubscriptionEditViewModel>().AddTransient<SubscriptionEditPage>();
         builder.Services.AddTransient<DebtEditViewModel>().AddTransient<DebtEditPage>();
         builder.Services.AddTransient<LoanSimulatorViewModel>().AddTransient<LoanSimulatorPage>();
+        builder.Services.AddTransient<SecurityViewModel>().AddTransient<SecurityPage>();
 
 #if DEBUG
         builder.Logging.AddDebug();
