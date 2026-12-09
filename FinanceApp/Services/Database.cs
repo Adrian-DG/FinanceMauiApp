@@ -39,6 +39,7 @@ public class Database
             await conn.CreateTableAsync<PostponedOccurrence>();
             await conn.CreateTableAsync<CreditCard>();
             await conn.CreateTableAsync<CardTransaction>();
+            await conn.CreateTableAsync<CardInstallment>();
             await conn.CreateTableAsync<Loan>();
             await conn.CreateTableAsync<Income>();
             await conn.CreateTableAsync<RecurringExpense>();
@@ -151,12 +152,19 @@ public class Database
             .ToListAsync();
     }
 
+    public async Task<List<CardInstallment>> GetCardInstallmentsAsync(int cardId)
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<CardInstallment>().Where(p => p.CreditCardId == cardId).ToListAsync();
+    }
+
     public async Task DeleteCardAsync(CreditCard card)
     {
         var conn = await GetConnectionAsync();
         await conn.RunInTransactionAsync(c =>
         {
             c.Execute("DELETE FROM CardTransactions WHERE CreditCardId = ?", card.Id);
+            c.Execute("DELETE FROM CardInstallments WHERE CreditCardId = ?", card.Id);
             c.Execute("UPDATE AccountMovements SET CreditCardId = 0, CardTransactionId = 0 WHERE CreditCardId = ?", card.Id);
             c.Delete(card);
         });

@@ -70,17 +70,23 @@ public class CardsViewModel(Database db, PlanningService planning) : ListViewMod
         decimal dop = 0, usd = 0;
         foreach (var card in (await db.GetAllAsync<CreditCard>()).OrderBy(c => c.Name))
         {
-            var st = CardCalculator.Status(card, await db.GetCardTransactionsAsync(card.Id), cal);
+            var ledger = await planning.GetCardLedgerAsync(card, cal);
+            var st = ledger.Status;
             dop += st.Dop.Current;
             usd += st.Usd.Current;
             var due = st.Dop.PendingFromCutoff > 0 || st.Usd.PendingFromCutoff > 0;
+            var extras = "";
+            if (ledger.HasInstallmentLine)
+                extras += $"\nCuotas por facturar: {Money.Format(ledger.Line.Used, Currency.DOP)}";
+            if (card.HasRewards)
+                extras += $"\n{card.RewardsName}: {ledger.Rewards.Balance:N0}";
             rows.Add(new ListRow
             {
                 Id = card.Id,
                 Title = card.ToString(),
-                Subtitle = $"{banks.GetValueOrDefault(card.BankId, "?")}\nCorte: {Money.Date(st.NextCycle.Cutoff)}\nPago: {Money.Date(st.UpcomingPayment)}",
+                Subtitle = $"{banks.GetValueOrDefault(card.BankId, "?")}\nCorte: {Money.Date(st.NextCycle.Cutoff)}\nPago: {Money.Date(st.UpcomingPayment)}{extras}",
                 Right = Money.Format(st.Dop.Current, Currency.DOP),
-                RightDetail = Money.Format(st.Usd.Current, Currency.USD),
+                RightDetail = ledger.HasUsd ? Money.Format(st.Usd.Current, Currency.USD) : string.Empty,
                 Badge = due && st.LastCycle.PaymentDue >= DateTime.Today ? "Pago pendiente" : string.Empty,
                 Tone = st.Dop.Current > 0 ? Tone.Negative : Tone.Neutral
             });

@@ -16,6 +16,22 @@ public class TransactionRow
     public string DateText => Money.ShortDate(Transaction.Date);
     public string AmountText => (Transaction.Type == TransactionType.Payment ? "−" : "") + Money.Format(Transaction.Amount, Transaction.Currency);
     public bool IsPayment => Transaction.Type == TransactionType.Payment;
+    /// <summary>Puntos que generó (ej. "+12 puntos"); vacío si no genera.</summary>
+    public string PointsText { get; init; } = string.Empty;
+    public bool HasPoints => !string.IsNullOrEmpty(PointsText);
+}
+
+/// <summary>Compra en cuotas en el detalle de la tarjeta.</summary>
+public class InstallmentPlanRow(InstallmentStatus s)
+{
+    public int Id => s.Plan.Id;
+    public string Title => string.IsNullOrWhiteSpace(s.Plan.Description) ? "Compra en cuotas" : s.Plan.Description;
+    public string Detail => s.IsFinished
+        ? $"Completada · {s.Rows.Count} cuotas de {Money.Format(s.Payment, Currency.DOP)}"
+        : $"Cuota {s.Billed + 1} de {s.Rows.Count} el {Money.ShortDate(s.Next!.Cutoff)}"
+          + (s.Plan.AnnualRate > 0 ? $" · {s.Plan.AnnualRate:0.##}%" : " · sin intereses");
+    public string Right => Money.Format(s.Payment, Currency.DOP) + "/mes";
+    public string RightDetail => s.IsFinished ? "✓" : "Restan " + Money.Format(s.RemainingToPay, Currency.DOP);
 }
 
 public partial class CardDetailViewModel(Database db, PlanningService planning) : BaseViewModel, IQueryAttributable
@@ -39,6 +55,24 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
     [ObservableProperty] public partial string UsdAtCutoff { get; set; } = string.Empty;
     [ObservableProperty] public partial string UsdPending { get; set; } = string.Empty;
     [ObservableProperty] public partial string UsdAvailable { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasUsd { get; set; }
+
+    // Línea de cuotas
+    public ObservableCollection<InstallmentPlanRow> Plans { get; } = [];
+    [ObservableProperty] public partial bool HasInstallmentLine { get; set; }
+    [ObservableProperty] public partial string LineLimit { get; set; } = string.Empty;
+    [ObservableProperty] public partial string LineUsed { get; set; } = string.Empty;
+    [ObservableProperty] public partial string LineAvailable { get; set; } = string.Empty;
+    [ObservableProperty] public partial string LineNote { get; set; } = string.Empty;
+
+    // Puntos / millas
+    [ObservableProperty] public partial bool HasRewards { get; set; }
+    [ObservableProperty] public partial string RewardsTitle { get; set; } = string.Empty;
+    [ObservableProperty] public partial string RewardsBalance { get; set; } = string.Empty;
+    [ObservableProperty] public partial string RewardsDetail { get; set; } = string.Empty;
+
+    private CreditCard? _card;
+    private RewardsStatus? _rewards;
 
     public void ApplyQueryAttributes(IDictionary<string, object> query) =>
         _id = query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
@@ -47,9 +81,12 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
     {
         var card = await db.GetAsync<CreditCard>(_id);
         if (card is null) return;
+        _card = card;
         var bank = await db.GetAsync<Bank>(card.BankId);
-        var txs = await db.GetCardTransactionsAsync(card.Id);
-        var st = CardCalculator.Status(card, txs, await planning.GetCalendarAsync());
+        var ledger = await planning.GetCardLedgerAsync(card);
+        var txs = ledger.Transactions;
+        var st = ledger.Status;
+        HasUsd = ledger.HasUsd;
 
         Title = card.Name;
         CardName = card.Name + (string.IsNullOrWhiteSpace(card.LastFourDigits) ? "" : $" ****{card.LastFourDigits}");
@@ -68,10 +105,71 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
         UsdPending = Money.Format(st.Usd.PendingFromCutoff, Currency.USD);
         UsdAvailable = Money.Format(st.Usd.Available, Currency.USD);
 
+        // Línea de cuotas
+        HasInstallmentLine = ledger.HasInstallmentLine;
+        LineLimit = Money.Format(ledger.Line.Limit, Currency.DOP);
+        LineUsed = Money.Format(ledger.Line.Used, Currency.DOP);
+        LineAvailable = Money.Format(ledger.Line.Available, Currency.DOP);
+        var nextInstallments = ledger.Plans.Where(p => p.Next is { } n && n.Cutoff == st.NextCycle.Cutoff).Sum(p => p.Next!.Payment);
+        LineNote = ledger.Line.Available < 0
+            ? "⚠ Las compras en cuotas superan el límite de la línea."
+            : nextInstallments > 0 ? $"En el corte del {Money.ShortDate(st.NextCycle.Cutoff)} se facturan {Money.Format(nextInstallments, Currency.DOP)} en cuotas." : string.Empty;
+        Plans.Clear();
+        foreach (var p in ledger.Plans)
+            Plans.Add(new InstallmentPlanRow(p));
+
+        // Puntos
+        HasRewards = card.HasRewards;
+        _rewards = ledger.Rewards;
+        RewardsTitle = card.RewardsName;
+        RewardsBalance = $"{ledger.Rewards.Balance:N0}"
+            + (card.RewardsValueDop > 0 ? $"  ≈ {Money.Format(ledger.Rewards.Balance * card.RewardsValueDop, Currency.DOP)}" : "");
+        var since = card.RewardsBalanceDate is { } d ? $" al {Money.ShortDate(d)}" : "";
+        RewardsDetail = $"Saldo{since}: {ledger.Rewards.Opening:N0} · generados: +{ledger.Rewards.Earned:N0}"
+            + (ledger.Rewards.Redeemed > 0 ? $" · canjeados: −{ledger.Rewards.Redeemed:N0}" : "")
+            + $"\nRegla: {Rule(card)}";
+
         Transactions.Clear();
         foreach (var t in txs)
-            Transactions.Add(new TransactionRow { Transaction = t });
+        {
+            var pts = card.HasRewards && (card.RewardsBalanceDate is null || t.Date.Date > card.RewardsBalanceDate.Value.Date)
+                ? RewardsCalculator.PointsFor(card, t) : 0;
+            Transactions.Add(new TransactionRow { Transaction = t, PointsText = pts > 0 ? $"+{pts:N0} {card.RewardsName.ToLowerInvariant()}" : string.Empty });
+        }
     }
+
+    private static string Rule(CreditCard c)
+    {
+        var unit = c.RewardsName.ToLowerInvariant();
+        var usd = c.RewardsSpendUsd > 0 ? $"; cada {Money.Format(c.RewardsSpendUsd, Currency.USD)} = {c.RewardsPerSpend:0.##}" : "; dólares convertidos a pesos";
+        return $"cada {Money.Format(c.RewardsSpendDop, Currency.DOP)} = {c.RewardsPerSpend:0.##} {unit}{usd}";
+    }
+
+    [RelayCommand]
+    private async Task Redeem()
+    {
+        if (_card is null || _rewards is null) return;
+        var text = await PromptAsync($"Canjear {_card.RewardsName.ToLowerInvariant()}",
+            $"Disponibles: {_rewards.Balance:N0}. ¿Cuántos desea canjear?");
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (!Parse.TryDecimal(text, out var points) || points <= 0)
+        {
+            await AlertAsync("Indique una cantidad mayor que cero.");
+            return;
+        }
+        if (points > _rewards.Balance && !await ConfirmAsync($"Solo tiene {_rewards.Balance:N0} disponibles. ¿Registrar el canje de todas formas?"))
+            return;
+        _card.RewardsRedeemed += points;
+        await db.SaveAsync(_card);
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private Task AddInstallment() => GoToAsync($"{Routes.CardInstallmentEdit}?cardId={_id}");
+
+    [RelayCommand]
+    private Task OpenInstallment(InstallmentPlanRow? row) =>
+        row is null ? Task.CompletedTask : GoToAsync($"{Routes.CardInstallmentEdit}?id={row.Id}&cardId={_id}");
 
     [RelayCommand]
     private Task Edit() => GoToAsync($"{Routes.CardEdit}?id={_id}");
@@ -88,7 +186,9 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
 
     [RelayCommand]
     private Task OpenTransaction(TransactionRow? row) =>
-        row is null ? Task.CompletedTask : GoToAsync($"{Routes.TransactionEdit}?id={row.Id}&cardId={_id}");
+        row is null ? Task.CompletedTask
+        : row.Transaction.IsInstallment ? GoToAsync($"{Routes.CardInstallmentEdit}?id={row.Transaction.InstallmentPlanId}&cardId={_id}")
+        : GoToAsync($"{Routes.TransactionEdit}?id={row.Id}&cardId={_id}");
 }
 
 public class AmortizationRowView(AmortizationRow row, Currency currency, bool showRate = false)

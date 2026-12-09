@@ -33,23 +33,70 @@
                 <Border Style="{StaticResource Card}">
                     <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="12">
                         <Label Grid.Column="1" Text="Pesos" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
-                        <Label Grid.Column="2" Text="Dólares" Style="{StaticResource Strong}" HorizontalTextAlignment="End" />
+                        <Label Grid.Column="2" Text="Dólares" Style="{StaticResource Strong}" HorizontalTextAlignment="End" IsVisible="{Binding HasUsd}" />
 
                         <Label Grid.Row="1" Text="Saldo actual" Style="{StaticResource Muted}" />
                         <Label Grid.Row="1" Grid.Column="1" Text="{Binding DopCurrent}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" />
-                        <Label Grid.Row="1" Grid.Column="2" Text="{Binding UsdCurrent}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="1" Grid.Column="2" Text="{Binding UsdCurrent}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" IsVisible="{Binding HasUsd}" />
 
                         <Label Grid.Row="2" Text="Saldo al corte" Style="{StaticResource Muted}" />
                         <Label Grid.Row="2" Grid.Column="1" Text="{Binding DopAtCutoff}" HorizontalTextAlignment="End" />
-                        <Label Grid.Row="2" Grid.Column="2" Text="{Binding UsdAtCutoff}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="2" Grid.Column="2" Text="{Binding UsdAtCutoff}" HorizontalTextAlignment="End" IsVisible="{Binding HasUsd}" />
 
                         <Label Grid.Row="3" Text="Pendiente del corte" Style="{StaticResource Muted}" />
                         <Label Grid.Row="3" Grid.Column="1" Text="{Binding DopPending}" TextColor="{StaticResource Negative}" HorizontalTextAlignment="End" />
-                        <Label Grid.Row="3" Grid.Column="2" Text="{Binding UsdPending}" TextColor="{StaticResource Negative}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="3" Grid.Column="2" Text="{Binding UsdPending}" TextColor="{StaticResource Negative}" HorizontalTextAlignment="End" IsVisible="{Binding HasUsd}" />
 
                         <Label Grid.Row="4" Text="Disponible" Style="{StaticResource Muted}" />
                         <Label Grid.Row="4" Grid.Column="1" Text="{Binding DopAvailable}" TextColor="{StaticResource Positive}" HorizontalTextAlignment="End" />
-                        <Label Grid.Row="4" Grid.Column="2" Text="{Binding UsdAvailable}" TextColor="{StaticResource Positive}" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="4" Grid.Column="2" Text="{Binding UsdAvailable}" TextColor="{StaticResource Positive}" HorizontalTextAlignment="End" IsVisible="{Binding HasUsd}" />
+                    </Grid>
+                </Border>
+
+                <!-- Línea de cuotas -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasInstallmentLine}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Línea de cuotas" Style="{StaticResource Strong}" />
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+                            <Label Text="Límite" Style="{StaticResource Muted}" />
+                            <Label Grid.Column="1" Text="{Binding LineLimit}" HorizontalTextAlignment="End" />
+                            <Label Grid.Row="1" Text="Capital por facturar" Style="{StaticResource Muted}" />
+                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding LineUsed}" TextColor="{StaticResource Negative}" HorizontalTextAlignment="End" />
+                            <Label Grid.Row="2" Text="Disponible" Style="{StaticResource Muted}" />
+                            <Label Grid.Row="2" Grid.Column="1" Text="{Binding LineAvailable}" TextColor="{StaticResource Positive}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" />
+                        </Grid>
+                        <Label Text="{Binding LineNote}" Style="{StaticResource Muted}" FontSize="12" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding Plans}" Spacing="0">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:InstallmentPlanRow">
+                                    <Grid ColumnDefinitions="*,Auto" Padding="0,8" ColumnSpacing="8">
+                                        <Grid.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CardDetailViewModel}}, Path=OpenInstallmentCommand, x:DataType=vm:CardDetailViewModel}"
+                                                                  CommandParameter="{Binding .}" />
+                                        </Grid.GestureRecognizers>
+                                        <VerticalStackLayout>
+                                            <Label Text="{Binding Title}" />
+                                            <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" />
+                                        </VerticalStackLayout>
+                                        <VerticalStackLayout Grid.Column="1">
+                                            <Label Text="{Binding Right}" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" />
+                                            <Label Text="{Binding RightDetail}" Style="{StaticResource Muted}" FontSize="12" HorizontalTextAlignment="End" />
+                                        </VerticalStackLayout>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <Button Text="+ Compra en cuotas" Command="{Binding AddInstallmentCommand}" Style="{StaticResource SecondaryButton}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <!-- Puntos / millas -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasRewards}">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="2">
+                        <Label Text="{Binding RewardsTitle}" Style="{StaticResource Strong}" />
+                        <Label Grid.Row="1" Text="{Binding RewardsBalance}" FontSize="22" FontFamily="OpenSansSemibold" TextColor="{StaticResource Accent}" />
+                        <Label Grid.Row="2" Text="{Binding RewardsDetail}" Style="{StaticResource Muted}" FontSize="12" />
+                        <Button Grid.Column="1" Grid.RowSpan="3" Text="Canjear" Command="{Binding RedeemCommand}" Style="{StaticResource SecondaryButton}" VerticalOptions="Center" />
                     </Grid>
                 </Border>
 
@@ -73,7 +120,10 @@
                                               CommandParameter="{Binding .}" />
                     </Grid.GestureRecognizers>
                     <Label Text="{Binding DateText}" Style="{StaticResource Muted}" VerticalOptions="Center" />
-                    <Label Grid.Column="1" Text="{Binding Description}" VerticalOptions="Center" />
+                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                        <Label Text="{Binding Description}" />
+                        <Label Text="{Binding PointsText}" IsVisible="{Binding HasPoints}" FontSize="11" TextColor="{StaticResource Accent}" />
+                    </VerticalStackLayout>
                     <Label Grid.Column="2" Text="{Binding AmountText}" FontFamily="OpenSansSemibold" VerticalOptions="Center">
                         <Label.Triggers>
                             <DataTrigger TargetType="Label" Binding="{Binding IsPayment}" Value="True">

@@ -213,8 +213,32 @@ public class CreditCard : EntityBase
     public decimal LimitDop { get; set; }
     public decimal LimitUsd { get; set; }
 
+    /// <summary>Línea de crédito aparte para compras en cuotas (RD$; 0 = no tiene).</summary>
+    public decimal InstallmentLimit { get; set; }
+
     /// <summary>Días antes de la fecha de pago para recordar (-1 = sin recordatorio).</summary>
     public int ReminderDaysBefore { get; set; } = 2;
+
+    // ---- Puntos / millas (RewardsSpendDop = 0 → la tarjeta no acumula)
+    /// <summary>Nombre del beneficio: "Puntos" o "Millas".</summary>
+    public string? RewardsUnit { get; set; }
+    /// <summary>Monto en RD$ que genera <see cref="RewardsPerSpend"/> puntos (ej. cada RD$100).</summary>
+    public decimal RewardsSpendDop { get; set; }
+    /// <summary>Monto en US$ que genera <see cref="RewardsPerSpend"/> puntos (0 = se convierte a pesos con la tasa).</summary>
+    public decimal RewardsSpendUsd { get; set; }
+    /// <summary>Puntos que se generan por cada tramo de consumo.</summary>
+    public decimal RewardsPerSpend { get; set; }
+    /// <summary>Saldo de puntos a la fecha <see cref="RewardsBalanceDate"/> (según el estado de cuenta).</summary>
+    public decimal RewardsBalance { get; set; }
+    /// <summary>Fecha del saldo anterior: cuentan los consumos posteriores a ella.</summary>
+    public DateTime? RewardsBalanceDate { get; set; }
+    /// <summary>Puntos canjeados después de <see cref="RewardsBalanceDate"/>.</summary>
+    public decimal RewardsRedeemed { get; set; }
+    /// <summary>Valor estimado de cada punto en RD$ (opcional).</summary>
+    public decimal RewardsValueDop { get; set; }
+
+    [Ignore] public bool HasRewards => RewardsSpendDop > 0 && RewardsPerSpend > 0;
+    [Ignore] public string RewardsName => string.IsNullOrWhiteSpace(RewardsUnit) ? "Puntos" : RewardsUnit;
 
     public override string ToString() =>
         string.IsNullOrWhiteSpace(LastFourDigits) ? Name : $"{Name} ****{LastFourDigits}";
@@ -236,6 +260,30 @@ public class CardTransaction : EntityBase
     public RecurringKind RecurringKind { get; set; }
     public int RecurringId { get; set; }
     public DateTime? OccurrenceDate { get; set; }
+
+    /// <summary>No genera puntos (avances de efectivo, impuestos, saldo inicial…).</summary>
+    public bool ExcludeFromRewards { get; set; }
+
+    /// <summary>Cuota facturada de una compra en cuotas (generada, no se guarda).</summary>
+    [Ignore] public int InstallmentPlanId { get; set; }
+    [Ignore] public bool IsInstallment => InstallmentPlanId != 0;
+}
+
+/// <summary>Compra a cuotas cargada a la línea de cuotas de una tarjeta: factura una cuota en cada corte.</summary>
+[Table("CardInstallments")]
+public class CardInstallment : EntityBase
+{
+    [Indexed]
+    public int CreditCardId { get; set; }
+    public string Description { get; set; } = string.Empty;
+    public DateTime PurchaseDate { get; set; } = DateTime.Today;
+    public decimal Amount { get; set; }
+    public int Installments { get; set; } = 12;
+    /// <summary>Tasa anual en % (0 = sin intereses).</summary>
+    public decimal AnnualRate { get; set; }
+    /// <summary>Cuotas que ya estaban facturadas al registrarla (ya incluidas en el saldo de la tarjeta).</summary>
+    public int BilledBefore { get; set; }
+    public int CategoryId { get; set; }
 }
 
 [Table("Loans")]

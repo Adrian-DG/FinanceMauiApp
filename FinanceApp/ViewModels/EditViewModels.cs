@@ -146,6 +146,18 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
     [ObservableProperty] public partial PickerOption? SelectedReminder { get; set; }
     [ObservableProperty] public partial string LimitDop { get; set; } = "0";
     [ObservableProperty] public partial string LimitUsd { get; set; } = "0";
+    [ObservableProperty] public partial string InstallmentLimit { get; set; } = string.Empty;
+
+    // Puntos / millas
+    public IReadOnlyList<string> RewardsUnits { get; } = ["Puntos", "Millas"];
+    [ObservableProperty] public partial bool RewardsEnabled { get; set; }
+    [ObservableProperty] public partial string SelectedRewardsUnit { get; set; } = "Puntos";
+    [ObservableProperty] public partial string RewardsSpendDop { get; set; } = "100";
+    [ObservableProperty] public partial string RewardsPerSpend { get; set; } = "1";
+    [ObservableProperty] public partial string RewardsSpendUsd { get; set; } = string.Empty;
+    [ObservableProperty] public partial string RewardsBalance { get; set; } = string.Empty;
+    [ObservableProperty] public partial string RewardsValue { get; set; } = string.Empty;
+    private decimal _loadedRewardsBalance;
     [ObservableProperty] public partial string Preview { get; set; } = string.Empty;
 
     // Saldo actual al crear la tarjeta (si ya tiene deuda)
@@ -179,6 +191,15 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         SelectedReminder = Options.Find(Reminders, _item.ReminderDaysBefore);
         LimitDop = Parse.Text(_item.LimitDop);
         LimitUsd = Parse.Text(_item.LimitUsd);
+        InstallmentLimit = _item.InstallmentLimit > 0 ? Parse.Text(_item.InstallmentLimit) : string.Empty;
+        RewardsEnabled = _item.HasRewards;
+        SelectedRewardsUnit = _item.RewardsName;
+        RewardsSpendDop = _item.RewardsSpendDop > 0 ? Parse.Text(_item.RewardsSpendDop) : "100";
+        RewardsPerSpend = _item.RewardsPerSpend > 0 ? Parse.Text(_item.RewardsPerSpend) : "1";
+        RewardsSpendUsd = _item.RewardsSpendUsd > 0 ? Parse.Text(_item.RewardsSpendUsd) : string.Empty;
+        _loadedRewardsBalance = _item.RewardsBalance;
+        RewardsBalance = _item.RewardsBalance != 0 ? Parse.Text(_item.RewardsBalance) : string.Empty;
+        RewardsValue = _item.RewardsValueDop > 0 ? Parse.Text(_item.RewardsValueDop) : string.Empty;
         OpeningDop = OpeningUsd = string.Empty;
         SelectedOpeningMode = OpeningModes[0];
         OnPropertyChanged(nameof(IsNew));
@@ -196,6 +217,12 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         c.ReminderDaysBefore = SelectedReminder?.Value ?? -1;
         c.LimitDop = Parse.Decimal(LimitDop);
         c.LimitUsd = Parse.Decimal(LimitUsd);
+        c.InstallmentLimit = Math.Max(0, Parse.Decimal(InstallmentLimit));
+        c.RewardsUnit = SelectedRewardsUnit;
+        c.RewardsSpendDop = RewardsEnabled ? Parse.Decimal(RewardsSpendDop) : 0;
+        c.RewardsPerSpend = RewardsEnabled ? Parse.Decimal(RewardsPerSpend) : 0;
+        c.RewardsSpendUsd = Math.Max(0, Parse.Decimal(RewardsSpendUsd));
+        c.RewardsValueDop = Math.Max(0, Parse.Decimal(RewardsValue));
     }
 
     [RelayCommand]
@@ -221,6 +248,13 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         if (Parse.Int(PaymentDueDays, -1) is < 0 or > 60) return "Los días para pagar deben estar entre 0 y 60.";
         if (!string.IsNullOrWhiteSpace(OpeningDop) && !Parse.TryDecimal(OpeningDop, out _)) return "El saldo en pesos no es válido.";
         if (!string.IsNullOrWhiteSpace(OpeningUsd) && !Parse.TryDecimal(OpeningUsd, out _)) return "El saldo en dólares no es válido.";
+        if (!string.IsNullOrWhiteSpace(InstallmentLimit) && !Parse.TryDecimal(InstallmentLimit, out _)) return "El monto de la línea de cuotas no es válido.";
+        if (RewardsEnabled)
+        {
+            if (Parse.Decimal(RewardsSpendDop) <= 0) return "Indique cada cuántos pesos se genera el beneficio (ej. 100).";
+            if (Parse.Decimal(RewardsPerSpend) <= 0) return "Indique cuántos puntos o millas se generan (ej. 1).";
+            if (!string.IsNullOrWhiteSpace(RewardsBalance) && !Parse.TryDecimal(RewardsBalance, out _)) return "El saldo de puntos no es válido.";
+        }
         return null;
     }
 
@@ -229,6 +263,15 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         var isNew = !IsExisting;
         Apply(_item);
         _item.BankId = SelectedBank!.Id;
+        // Nuevo saldo de puntos (según el estado de cuenta): vale al último corte y reinicia los canjes.
+        var rewardsBalance = Parse.Decimal(RewardsBalance);
+        if (RewardsEnabled && (rewardsBalance != _loadedRewardsBalance || _item.RewardsBalanceDate is null))
+        {
+            var (lastCut, _) = CardCalculator.Cycles(_item, DateTime.Today, await planning.GetCalendarAsync());
+            _item.RewardsBalance = rewardsBalance;
+            _item.RewardsBalanceDate = lastCut.Cutoff;
+            _item.RewardsRedeemed = 0;
+        }
         await Db.SaveAsync(_item);
         if (!isNew) return;
 
@@ -246,6 +289,7 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
                 Amount = amount,
                 Currency = cur,
                 Type = TransactionType.Charge,
+                ExcludeFromRewards = true,
                 Description = afterCutoff ? "Saldo inicial (después del corte)" : "Saldo inicial (al corte)"
             });
         }
@@ -274,6 +318,7 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
     [ObservableProperty] public partial PickerOption? SelectedCurrency { get; set; }
     [ObservableProperty] public partial PickerOption? SelectedType { get; set; }
     [ObservableProperty] public partial bool IsCharge { get; set; } = true;
+    [ObservableProperty] public partial bool ExcludeFromRewards { get; set; }
 
     partial void OnSelectedTypeChanged(PickerOption? value) => IsCharge = value?.Value != (int)TransactionType.Payment;
 
@@ -295,6 +340,7 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
         Amount = _item.Amount == 0 ? string.Empty : Parse.Text(_item.Amount);
         SelectedCurrency = Options.Find(Currencies, (int)_item.Currency);
         SelectedType = Options.Find(Types, (int)_item.Type);
+        ExcludeFromRewards = _item.ExcludeFromRewards;
         await Categories.LoadAsync(db, CategoryKind.Expense, _item.CategoryId);
     }
 
@@ -313,6 +359,7 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
         _item.Currency = (Currency)(SelectedCurrency?.Value ?? 0);
         _item.Type = (TransactionType)(SelectedType?.Value ?? 0);
         _item.CategoryId = IsCharge ? Categories.SelectedId : 0;
+        _item.ExcludeFromRewards = IsCharge && ExcludeFromRewards;
         return db.SaveAsync(_item);
     }
 

@@ -121,6 +121,11 @@ public class PlanningService(Database db)
 
     public async Task<BusinessCalendar> GetCalendarAsync() => new(await db.GetAllAsync<Holiday>());
 
+    /// <summary>Saldos, movimientos (con las cuotas facturadas), línea de cuotas y puntos de una tarjeta.</summary>
+    public async Task<CardLedger> GetCardLedgerAsync(CreditCard card, BusinessCalendar? cal = null) =>
+        CardLedger.Build(card, await db.GetCardTransactionsAsync(card.Id), await db.GetCardInstallmentsAsync(card.Id),
+            cal ?? await GetCalendarAsync());
+
     // ---------------------------------------------------------------- Saldos
 
     /// <summary>Efecto de un movimiento sobre cada cuenta.</summary>
@@ -287,8 +292,11 @@ public class PlanningService(Database db)
         var pendingCardPayments = movements.Where(m => !m.IsConfirmed && m.Type == MovementType.CardPayment && m.CreditCardId != 0).ToList();
         foreach (var card in await db.GetAllAsync<CreditCard>())
         {
-            var txs = await db.GetCardTransactionsAsync(card.Id);
-            var status = CardCalculator.Status(card, txs, cal);
+            var stored = await db.GetCardTransactionsAsync(card.Id);
+            var plans = await db.GetCardInstallmentsAsync(card.Id);
+            var status = CardCalculator.Status(card, InstallmentCalculator.WithInstallments(card, stored, plans, cal, DateTime.Today), cal);
+            // Para estimar el próximo pago se incluye la cuota que se facturará en el próximo corte.
+            var txs = InstallmentCalculator.WithInstallments(card, stored, plans, cal, status.NextCycle.Cutoff);
             foreach (var cycle in CardCalculator.CyclesWithPaymentIn(card, from, to, cal))
             {
                 if (handled.Contains(Key(RecurringKind.Card, card.Id, cycle.PaymentDue))) continue;

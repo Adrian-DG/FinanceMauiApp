@@ -58,6 +58,44 @@
                     <Entry Text="{Binding LimitDop}" Keyboard="Numeric" />
                     <Label Text="Límite en dólares (US$)" Style="{StaticResource FieldLabel}" />
                     <Entry Text="{Binding LimitUsd}" Keyboard="Numeric" />
+                    <Label Text="Ambos saldos cortan en la misma fecha. Deje el límite en dólares en 0 si la tarjeta es solo en pesos." Style="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Línea de cuotas (opcional)" Style="{StaticResource Strong}" />
+                    <Label Text="Crédito adicional para compras a cuotas. Cada cuota se factura en el corte y se suma al pago del mes." Style="{StaticResource Muted}" FontSize="12" />
+                    <Label Text="Monto de la línea (RD$)" Style="{StaticResource FieldLabel}" />
+                    <Entry Text="{Binding InstallmentLimit}" Keyboard="Numeric" Placeholder="0.00 = no tiene" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Puntos o millas" Style="{StaticResource Strong}" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding RewardsEnabled}" />
+                    </Grid>
+                    <VerticalStackLayout Spacing="2" IsVisible="{Binding RewardsEnabled}">
+                        <Label Text="Tipo de beneficio" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="Tipo" ItemsSource="{Binding RewardsUnits}" SelectedItem="{Binding SelectedRewardsUnit}" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                            <VerticalStackLayout>
+                                <Label Text="Por cada RD$" Style="{StaticResource FieldLabel}" />
+                                <Entry Text="{Binding RewardsSpendDop}" Keyboard="Numeric" Placeholder="100" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="1">
+                                <Label Text="Genera" Style="{StaticResource FieldLabel}" />
+                                <Entry Text="{Binding RewardsPerSpend}" Keyboard="Numeric" Placeholder="1" />
+                            </VerticalStackLayout>
+                        </Grid>
+                        <Label Text="En dólares: por cada US$ (vacío = se convierte a pesos con la tasa)" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding RewardsSpendUsd}" Keyboard="Numeric" Placeholder="Convertir a pesos" />
+                        <Label Text="Saldo al último corte (según el estado de cuenta)" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding RewardsBalance}" Keyboard="Numeric" Placeholder="0" />
+                        <Label Text="Valor estimado de cada punto en RD$ (opcional)" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding RewardsValue}" Keyboard="Numeric" Placeholder="Ej. 0.50" />
+                        <Label Text="Se cuentan los consumos posteriores al corte, por tramos completos (RD$250 a 1 por cada RD$100 = 2)." Style="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0" />
+                    </VerticalStackLayout>
                     </VerticalStackLayout>
                 </Border>
 

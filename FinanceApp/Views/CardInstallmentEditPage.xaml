@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.CardInstallmentEditPage"
+                x:DataType="vm:CardInstallmentEditViewModel"
+                Title="{Binding Title}">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Label Text="{Binding CardName}" Style="{StaticResource Muted}" />
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Compra" Style="{StaticResource Strong}" />
+                        <Label Text="Descripción" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding Description}" Placeholder="Ej. Nevera, pasajes…" />
+                        <Label Text="Monto total (RD$)" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                        <Label Text="Fecha de la compra" Style="{StaticResource FieldLabel}" />
+                        <DatePicker Date="{Binding PurchaseDate}" Format="dd/MM/yyyy" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                            <VerticalStackLayout>
+                                <Label Text="Número de cuotas" Style="{StaticResource FieldLabel}" />
+                                <Entry Text="{Binding Installments}" Keyboard="Numeric" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="1">
+                                <Label Text="Tasa anual %" Style="{StaticResource FieldLabel}" />
+                                <Entry Text="{Binding AnnualRate}" Keyboard="Numeric" Placeholder="0 = sin intereses" />
+                            </VerticalStackLayout>
+                        </Grid>
+                        <Label Text="Cuotas ya incluidas en el saldo de la tarjeta" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding BilledBefore}" Keyboard="Numeric" Placeholder="Vacío = las de los cortes ya pasados" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="4">
+                        <Label Text="Resumen" Style="{StaticResource Strong}" />
+                        <Label Text="{Binding Preview}" />
+                        <Label Text="{Binding Warning}" IsVisible="{Binding HasWarning}" TextColor="{StaticResource Negative}" />
+                    </VerticalStackLayout>
+                </Border>
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Categoría" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="Categoría" ItemsSource="{Binding Categories.Parents}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedParent}" />
+                        <Label Text="Subcategoría" Style="{StaticResource FieldLabel}" IsVisible="{Binding Categories.HasChildren}" />
+                        <Picker Title="Subcategoría" ItemsSource="{Binding Categories.Children}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedChild}" IsVisible="{Binding Categories.HasChildren}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
+</views:BasePage>

@@ -107,6 +107,163 @@ public static class CardCalculator
     }
 }
 
+// ---------------------------------------------------------------- Compras en cuotas
+
+/// <summary>Cuota de una compra a cuotas, facturada en el corte indicado.</summary>
+public record InstallmentRow(int Number, DateTime Cutoff, decimal Payment, decimal Interest, decimal Principal, decimal Balance);
+
+public record InstallmentStatus(CardInstallment Plan, IReadOnlyList<InstallmentRow> Rows, int Billed)
+{
+    public decimal Payment => Rows.Count > 0 ? Rows[0].Payment : 0;
+    /// <summary>Capital aún no facturado: es lo que ocupa de la línea de cuotas.</summary>
+    public decimal RemainingPrincipal => Billed == 0 ? Plan.Amount : Billed >= Rows.Count ? 0 : Rows[Billed - 1].Balance;
+    /// <summary>Lo que falta por facturar (capital + intereses).</summary>
+    public decimal RemainingToPay => Rows.Skip(Billed).Sum(r => r.Payment);
+    public decimal TotalInterest => Rows.Sum(r => r.Interest);
+    public InstallmentRow? Next => Billed < Rows.Count ? Rows[Billed] : null;
+    public bool IsFinished => Billed >= Rows.Count;
+}
+
+/// <summary>Línea de crédito para cuotas: límite y capital pendiente de facturar.</summary>
+public record InstallmentLine(decimal Limit, decimal Used)
+{
+    public decimal Available => Limit - Used;
+}
+
+public static class InstallmentCalculator
+{
+    /// <summary>
+    /// Plan de cuotas (sistema francés; a 0 % son cuotas iguales). La primera cuota se factura
+    /// en el primer corte en o después de la compra; luego una por cada corte.
+    /// </summary>
+    public static IReadOnlyList<InstallmentRow> Schedule(CardInstallment plan, CreditCard card, BusinessCalendar cal)
+    {
+        var rows = new List<InstallmentRow>();
+        if (plan.Amount <= 0) return rows;
+        var n = Math.Max(1, plan.Installments);
+        var rate = Math.Max(0, plan.AnnualRate) / 1200m;
+        var payment = LoanCalculator.Pmt(plan.Amount, rate, n);
+
+        var month = new DateTime(plan.PurchaseDate.Year, plan.PurchaseDate.Month, 1);
+        if (CardCalculator.CycleFor(card, month.Year, month.Month, cal).Cutoff < plan.PurchaseDate.Date)
+            month = month.AddMonths(1);
+
+        var balance = plan.Amount;
+        for (var k = 1; k <= n; k++)
+        {
+            var m = month.AddMonths(k - 1);
+            var cutoff = CardCalculator.CycleFor(card, m.Year, m.Month, cal).Cutoff;
+            var interest = Math.Round(balance * rate, 2);
+            var principal = k == n ? balance : Math.Min(balance, payment - interest);
+            balance -= principal;
+            rows.Add(new InstallmentRow(k, cutoff, principal + interest, interest, principal, balance));
+        }
+        return rows;
+    }
+
+    public static InstallmentStatus Status(CardInstallment plan, CreditCard card, BusinessCalendar cal, DateTime? today = null)
+    {
+        var day = (today ?? DateTime.Today).Date;
+        var rows = Schedule(plan, card, cal);
+        var billed = Math.Min(rows.Count, Math.Max(plan.BilledBefore, rows.Count(r => r.Cutoff <= day)));
+        return new InstallmentStatus(plan, rows, billed);
+    }
+
+    /// <summary>Cuotas que ya debieron facturarse al registrar la compra (cortes ya pasados).</summary>
+    public static int CutoffsPassed(CardInstallment plan, CreditCard card, BusinessCalendar cal, DateTime? today = null)
+    {
+        var day = (today ?? DateTime.Today).Date;
+        return Schedule(plan, card, cal).Count(r => r.Cutoff <= day);
+    }
+
+    /// <summary>
+    /// Cuotas facturadas hasta <paramref name="asOf"/> como cargos de la tarjeta (las anteriores al
+    /// registro se omiten: ya forman parte del saldo que el usuario indicó).
+    /// </summary>
+    public static IEnumerable<CardTransaction> PostedCharges(CardInstallment plan, CreditCard card, BusinessCalendar cal, DateTime asOf)
+    {
+        var rows = Schedule(plan, card, cal);
+        var name = string.IsNullOrWhiteSpace(plan.Description) ? "Compra en cuotas" : plan.Description;
+        return rows
+            .Where(r => r.Number > plan.BilledBefore && r.Cutoff <= asOf.Date)
+            .Select(r => new CardTransaction
+            {
+                CreditCardId = card.Id,
+                Date = r.Cutoff,
+                Amount = r.Payment,
+                Currency = Currency.DOP,
+                Type = TransactionType.Charge,
+                CategoryId = plan.CategoryId,
+                Description = $"{name} · cuota {r.Number}/{rows.Count}",
+                ExcludeFromRewards = true,
+                InstallmentPlanId = plan.Id
+            });
+    }
+
+    /// <summary>Movimientos de la tarjeta más las cuotas facturadas hasta <paramref name="asOf"/>.</summary>
+    public static List<CardTransaction> WithInstallments(CreditCard card, IEnumerable<CardTransaction> txs,
+        IEnumerable<CardInstallment> plans, BusinessCalendar cal, DateTime asOf) =>
+        txs.Concat(plans.SelectMany(p => PostedCharges(p, card, cal, asOf)))
+           .OrderByDescending(t => t.Date)
+           .ToList();
+}
+
+// ---------------------------------------------------------------- Puntos / millas
+
+public record RewardsStatus(decimal Opening, decimal Earned, decimal Redeemed)
+{
+    public decimal Balance => Opening + Earned - Redeemed;
+}
+
+public static class RewardsCalculator
+{
+    /// <summary>Puntos de un consumo: por tramos completos (ej. RD$250 a 1 punto/RD$100 = 2 puntos).</summary>
+    public static decimal PointsFor(CreditCard card, decimal amount, Currency currency)
+    {
+        if (!card.HasRewards || amount <= 0) return 0;
+        var tranches = currency == Currency.USD && card.RewardsSpendUsd > 0
+            ? Math.Floor(amount / card.RewardsSpendUsd)
+            : Math.Floor(Money.ToDop(amount, currency) / card.RewardsSpendDop);
+        return tranches * card.RewardsPerSpend;
+    }
+
+    public static decimal PointsFor(CreditCard card, CardTransaction t) =>
+        t.Type == TransactionType.Charge && !t.ExcludeFromRewards && !t.IsInstallment ? PointsFor(card, t.Amount, t.Currency) : 0;
+
+    /// <summary>Saldo = puntos a la fecha del saldo + generados después − canjeados.</summary>
+    public static RewardsStatus Status(CreditCard card, IEnumerable<CardTransaction> txs, IEnumerable<CardInstallment> plans)
+    {
+        var since = card.RewardsBalanceDate?.Date ?? DateTime.MinValue;
+        var earned = txs.Where(t => t.Date.Date > since).Sum(t => PointsFor(card, t))
+                   + plans.Where(p => p.PurchaseDate.Date > since).Sum(p => PointsFor(card, p.Amount, Currency.DOP));
+        return new RewardsStatus(card.RewardsBalance, earned, card.RewardsRedeemed);
+    }
+}
+
+/// <summary>Todo lo que se muestra de una tarjeta: saldos, movimientos (con cuotas), línea de cuotas y puntos.</summary>
+public record CardLedger(
+    CardStatus Status,
+    List<CardTransaction> Transactions,
+    List<InstallmentStatus> Plans,
+    InstallmentLine Line,
+    RewardsStatus Rewards)
+{
+    public bool HasUsd => Status.Card.LimitUsd > 0 || Transactions.Any(t => t.Currency == Currency.USD);
+    public bool HasInstallmentLine => Status.Card.InstallmentLimit > 0 || Plans.Count > 0;
+
+    public static CardLedger Build(CreditCard card, IReadOnlyList<CardTransaction> stored, IReadOnlyList<CardInstallment> plans,
+        BusinessCalendar cal, DateTime? today = null)
+    {
+        var day = (today ?? DateTime.Today).Date;
+        var txs = InstallmentCalculator.WithInstallments(card, stored, plans, cal, day);
+        var status = CardCalculator.Status(card, txs, cal, day);
+        var planStatus = plans.Select(p => InstallmentCalculator.Status(p, card, cal, day))
+            .OrderBy(p => p.IsFinished).ThenByDescending(p => p.Plan.PurchaseDate).ToList();
+        var line = new InstallmentLine(card.InstallmentLimit, planStatus.Sum(p => p.RemainingPrincipal));
+        return new CardLedger(status, txs, planStatus, line, RewardsCalculator.Status(card, stored, plans));
+    }
+}
+
 public record AmortizationRow(int Number, DateTime Date, decimal Payment, decimal Interest, decimal Principal, decimal Balance)
 {
     /// <summary>Cuota pagada (confirmada por el usuario o anterior al período de seguimiento).</summary>

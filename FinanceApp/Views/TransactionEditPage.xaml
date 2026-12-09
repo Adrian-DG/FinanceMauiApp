@@ -33,6 +33,10 @@
                     <Picker Title="Categoría" ItemsSource="{Binding Categories.Parents}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedParent}" />
                     <Label Text="Subcategoría" Style="{StaticResource FieldLabel}" IsVisible="{Binding Categories.HasChildren}" />
                     <Picker Title="Subcategoría" ItemsSource="{Binding Categories.Children}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedChild}" IsVisible="{Binding Categories.HasChildren}" />
+                    <Grid ColumnDefinitions="Auto,*" Margin="0,8,0,0">
+                        <CheckBox IsChecked="{Binding ExcludeFromRewards}" VerticalOptions="Center" />
+                        <Label Grid.Column="1" Text="No genera puntos/millas (avance de efectivo, impuestos…)" VerticalOptions="Center" />
+                    </Grid>
                     </VerticalStackLayout>
                 </Border>
 
