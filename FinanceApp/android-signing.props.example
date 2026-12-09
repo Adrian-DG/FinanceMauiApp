@@ -1,0 +1,15 @@
+<!--
+  Firma de Android de Mis Finanzas (plantilla).
+  Copie este archivo como "android-signing.props" (no se sube a git) o ejecute tools\crear-keystore.ps1,
+  que lo crea por usted. Las claves NO se escriben aquí: se leen de variables de entorno del usuario.
+-->
+<Project>
+	<PropertyGroup>
+		<!-- Archivo de la clave (fuera del repositorio). -->
+		<MisFinanzasKeyStore>$(USERPROFILE)\.misfinanzas\misfinanzas.keystore</MisFinanzasKeyStore>
+		<AndroidSigningKeyAlias>misfinanzas</AndroidSigningKeyAlias>
+		<!-- Claves: variables de entorno MISFINANZAS_KEYSTORE_PASS y MISFINANZAS_KEY_PASS. -->
+		<AndroidSigningStorePass>env:MISFINANZAS_KEYSTORE_PASS</AndroidSigningStorePass>
+		<AndroidSigningKeyPass>env:MISFINANZAS_KEY_PASS</AndroidSigningKeyPass>
+	</PropertyGroup>
+</Project>

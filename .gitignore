@@ -361,3 +361,7 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Firma de Android de Mis Finanzas: la clave y su configuracion local nunca van al repositorio
+*.keystore
+*.jks
+android-signing.props

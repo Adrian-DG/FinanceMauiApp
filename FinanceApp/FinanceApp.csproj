@@ -71,6 +71,22 @@
 		<PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
 	</ItemGroup>
 
+	<!--
+	  Firma única de Android: Debug y Release se firman con la misma clave, desde cualquier equipo,
+	  para que cada versión nueva se instale ENCIMA de la anterior sin borrar los datos.
+	  La configuración local está en android-signing.props (no se sube a git; vea android-signing.props.example
+	  y tools\crear-keystore.ps1). Sin ese archivo se usa la clave de depuración de este equipo.
+	-->
+	<Import Project="android-signing.props" Condition="Exists('$(MSBuildThisFileDirectory)android-signing.props')" />
+	<PropertyGroup Condition="$(TargetFramework.Contains('-android')) and '$(MisFinanzasKeyStore)' != '' and Exists('$(MisFinanzasKeyStore)')">
+		<AndroidKeyStore>True</AndroidKeyStore>
+		<AndroidSigningKeyStore>$(MisFinanzasKeyStore)</AndroidSigningKeyStore>
+	</PropertyGroup>
+	<Target Name="MisFinanzasSigningWarning" BeforeTargets="Build"
+	        Condition="$(TargetFramework.Contains('-android')) and '$(AndroidKeyStore)' != 'True'">
+		<Warning Text="Mis Finanzas: el APK se firma con la clave de depuración de este equipo. Al instalarlo sobre una versión firmada con la clave de la app habrá que desinstalar (y se borrarán los datos). Ejecute tools\crear-keystore.ps1." />
+	</Target>
+
 	<!-- Desbloqueo con huella (BiometricPrompt): Android -->
 	<ItemGroup Condition="$(TargetFramework.Contains('-android'))">
 		<PackageReference Include="Xamarin.AndroidX.Biometric" Version="1.1.0.30" />
