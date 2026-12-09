@@ -6,6 +6,15 @@ using FinanceApp.Services;
 
 namespace FinanceApp.ViewModels;
 
+/// <summary>Opción de tipo de pago de tarjeta, con el monto que corresponde.</summary>
+public partial class PaymentOption(CardPaymentKind kind, string name) : ObservableObject
+{
+    public CardPaymentKind Kind { get; } = kind;
+    public string Name { get; } = name;
+    [ObservableProperty] public partial string ValueText { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool IsSelected { get; set; }
+}
+
 /// <summary>
 /// Registro de movimientos de cuenta: gasto, ingreso, retiro de cajero, transferencia o pago de tarjeta.
 /// Parámetros de navegación: "id" (editar), "item" (ScheduledItem a confirmar),
@@ -42,6 +51,7 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
     [ObservableProperty] public partial bool ShowToAccount { get; set; }
     [ObservableProperty] public partial bool ShowFee { get; set; }
     [ObservableProperty] public partial bool ShowCard { get; set; }
+    [ObservableProperty] public partial bool ShowMainAccount { get; set; } = true;
     [ObservableProperty] public partial bool ShowToAmount { get; set; }
     [ObservableProperty] public partial string AccountLabel { get; set; } = "Cuenta";
     [ObservableProperty] public partial string ToAccountLabel { get; set; } = "Cuenta destino";
@@ -50,6 +60,22 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
     [ObservableProperty] public partial string ScheduledInfo { get; set; } = string.Empty;
     [ObservableProperty] public partial bool HasScheduledInfo { get; set; }
     [ObservableProperty] public partial bool IsIncome { get; set; }
+
+    // ---- Pago de tarjeta
+    public ObservableCollection<PaymentOption> PaymentOptions { get; } =
+    [
+        new(CardPaymentKind.StatementBalance, "Saldo al corte"),
+        new(CardPaymentKind.CurrentBalance, "Saldo actual"),
+        new(CardPaymentKind.Minimum, "Pago mínimo"),
+        new(CardPaymentKind.Other, "Otro monto")
+    ];
+    [ObservableProperty] public partial CardPaymentKind PaymentKind { get; set; }
+    [ObservableProperty] public partial string MinimumAmount { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool ShowMinimum { get; set; }
+    [ObservableProperty] public partial bool IsAmountReadOnly { get; set; }
+    [ObservableProperty] public partial string PaymentInfo { get; set; } = string.Empty;
+    private CardLedger? _cardLedger;
+    private bool _loading;
 
     public override void ApplyQueryAttributes(IDictionary<string, object> query)
     {
@@ -66,6 +92,13 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
     }
 
     protected override async Task LoadItemAsync()
+    {
+        _loading = true;
+        try { await LoadCoreAsync(); }
+        finally { _loading = false; }
+    }
+
+    private async Task LoadCoreAsync()
     {
         if (_scheduled is not null && _scheduled.MovementId == 0)
             _item = await planning.BuildMovementAsync(_scheduled);
@@ -110,6 +143,18 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
 
         await Categories.LoadAsync(db, _item.Type == MovementType.Income ? CategoryKind.Income : CategoryKind.Expense, _item.CategoryId);
         SetType(_item.Type);
+
+        // Tipo de pago: el guardado; si es nuevo y sin monto indicado, el saldo al corte (o el actual si ya se pagó).
+        var pickDefault = !IsExisting && _scheduled is null && _item.Amount == 0;
+        _cardLedger = null;
+        MinimumAmount = string.Empty;
+        if (_item.Type == MovementType.CardPayment)
+            await LoadCardLedgerAsync();
+        var kind = pickDefault ? DefaultPaymentKind() : _item.CardPaymentKind;
+        // Pago programado desde el inicio: si coincide con lo pendiente del corte, es "saldo al corte".
+        if (_scheduled is { Kind: RecurringKind.Card } && _item.Amount > 0 && AmountFor(CardPaymentKind.StatementBalance) == _item.Amount)
+            kind = CardPaymentKind.StatementBalance;
+        SetPaymentKind(kind, recompute: pickDefault);
     }
 
     [RelayCommand]
@@ -129,6 +174,10 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         ShowToAccount = type is MovementType.Transfer or MovementType.Withdrawal;
         ShowFee = type is MovementType.Transfer or MovementType.Withdrawal;
         ShowCard = type == MovementType.CardPayment;
+        ShowMainAccount = !ShowCard;
+        IsAmountReadOnly = ShowCard && PaymentKind != CardPaymentKind.Other;
+        if (ShowCard && _cardLedger is null && !_loading)
+            _ = RefreshCardAsync(recompute: true);
         AccountLabel = type switch
         {
             MovementType.Income => "Cuenta donde entra el dinero",
@@ -170,7 +219,125 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         HasScheduledInfo = true;
     }
 
-    partial void OnSelectedAccountChanged(AccountChoice? value) => UpdateCurrencies();
+    partial void OnSelectedAccountChanged(AccountChoice? value)
+    {
+        UpdateCurrencies();
+        if (!_loading && ShowCard) _ = RefreshCardAsync(recompute: true); // el mínimo y los saldos dependen de la moneda
+    }
+
+    partial void OnSelectedCardChanged(CreditCard? value)
+    {
+        if (!_loading && ShowCard)
+        {
+            MinimumAmount = string.Empty;
+            _ = RefreshCardAsync(recompute: true);
+        }
+    }
+
+    partial void OnMinimumAmountChanged(string value)
+    {
+        if (_loading || PaymentKind != CardPaymentKind.Minimum) return;
+        Amount = value;
+        UpdatePaymentOptions(recompute: false);
+    }
+
+    [RelayCommand]
+    private void SelectPaymentKind(PaymentOption? option)
+    {
+        if (option is not null) SetPaymentKind(option.Kind, recompute: true);
+    }
+
+    private async Task RefreshCardAsync(bool recompute)
+    {
+        try
+        {
+            await LoadCardLedgerAsync();
+            UpdatePaymentOptions(recompute);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+        }
+    }
+
+    /// <summary>Saldos de la tarjeta sin contar este mismo pago (al editarlo) y el mínimo guardado del último corte.</summary>
+    private async Task LoadCardLedgerAsync()
+    {
+        _cardLedger = null;
+        if (SelectedCard is not { } selected) return;
+        var card = await db.GetAsync<CreditCard>(selected.Id) ?? selected;
+        var stored = (await db.GetCardTransactionsAsync(card.Id))
+            .Where(t => _item.CardTransactionId == 0 || t.Id != _item.CardTransactionId).ToList();
+        _cardLedger = CardLedger.Build(card, stored, await db.GetCardInstallmentsAsync(card.Id), await planning.GetCalendarAsync());
+        var min = card.MinimumPaymentCutoff?.Date == _cardLedger.Status.LastCycle.Cutoff.Date
+            ? (SelectedAccount?.Currency == Currency.USD ? card.MinimumPaymentUsd : card.MinimumPaymentDop)
+            : 0;
+        if (string.IsNullOrWhiteSpace(MinimumAmount) && min > 0)
+        {
+            var wasLoading = _loading;
+            _loading = true; // no recalcular el monto todavía
+            MinimumAmount = Parse.Text(min);
+            _loading = wasLoading;
+        }
+    }
+
+    private CurrencyBalance? PaymentBalance => _cardLedger is null ? null
+        : SelectedAccount?.Currency == Currency.USD ? _cardLedger.Status.Usd : _cardLedger.Status.Dop;
+
+    private CardPaymentKind DefaultPaymentKind() =>
+        PaymentBalance is { PendingFromCutoff: > 0 } ? CardPaymentKind.StatementBalance
+        : PaymentBalance is { Current: > 0 } ? CardPaymentKind.CurrentBalance
+        : CardPaymentKind.Other;
+
+    private decimal? AmountFor(CardPaymentKind kind) => kind switch
+    {
+        CardPaymentKind.StatementBalance => Math.Max(0, PaymentBalance?.PendingFromCutoff ?? 0),
+        CardPaymentKind.CurrentBalance => Math.Max(0, PaymentBalance?.Current ?? 0),
+        CardPaymentKind.Minimum => Parse.TryDecimal(MinimumAmount, out var m) ? m : null,
+        _ => null
+    };
+
+    private void SetPaymentKind(CardPaymentKind kind, bool recompute)
+    {
+        PaymentKind = kind;
+        ShowMinimum = kind == CardPaymentKind.Minimum;
+        IsAmountReadOnly = ShowCard && kind != CardPaymentKind.Other;
+        UpdatePaymentOptions(recompute);
+    }
+
+    /// <summary>Muestra el monto de cada opción (en la moneda de la cuenta) y aplica el elegido.</summary>
+    private void UpdatePaymentOptions(bool recompute)
+    {
+        var cur = SelectedAccount?.Currency ?? Currency.DOP;
+        var bal = PaymentBalance;
+        foreach (var o in PaymentOptions)
+        {
+            o.IsSelected = o.Kind == PaymentKind;
+            o.ValueText = o.Kind switch
+            {
+                CardPaymentKind.StatementBalance when bal is not null =>
+                    bal.PendingFromCutoff > 0 ? Money.Format(bal.PendingFromCutoff, cur)
+                    : bal.AtCutoff > 0 ? "Pagado ✓" : Money.Format(0, cur),
+                CardPaymentKind.CurrentBalance when bal is not null => Money.Format(Math.Max(0, bal.Current), cur),
+                CardPaymentKind.Minimum => AmountFor(CardPaymentKind.Minimum) is { } m ? Money.Format(m, cur) : "Indíquelo",
+                CardPaymentKind.Other => "Monto libre",
+                _ => "—"
+            };
+        }
+
+        if (_cardLedger is { } ledger)
+        {
+            var st = ledger.Status;
+            var due = st.LastCycle.PaymentDue;
+            PaymentInfo = $"Corte del {Money.ShortDate(st.LastCycle.Cutoff)} · fecha límite {Money.ShortDate(due)}"
+                + (due < DateTime.Today && bal is { PendingFromCutoff: > 0 } ? " (vencida)" : "")
+                + (cur == Currency.USD && !ledger.HasUsd ? "\n⚠ La tarjeta no tiene saldo en dólares; el pago se aplicará en US$." : "");
+        }
+        else PaymentInfo = SelectedCard is null ? "Seleccione la tarjeta a pagar." : string.Empty;
+
+        if (recompute && ShowCard && PaymentKind != CardPaymentKind.Other)
+            Amount = AmountFor(PaymentKind) is decimal amount && amount > 0 ? Parse.Text(amount) : string.Empty;
+    }
     partial void OnSelectedToAccountChanged(AccountChoice? value) => UpdateCurrencies();
 
     private void UpdateCurrencies()
@@ -189,6 +356,8 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         if (Type == MovementType.Transfer && SelectedToAccount?.Account is null) return "Seleccione la cuenta destino.";
         if (ShowToAccount && SelectedToAccount?.Id == SelectedAccount.Id) return "La cuenta destino debe ser distinta.";
         if (Type == MovementType.CardPayment && SelectedCard is null) return "Seleccione la tarjeta a pagar.";
+        if (Type == MovementType.CardPayment && PaymentKind == CardPaymentKind.Minimum && (!Parse.TryDecimal(MinimumAmount, out var min) || min <= 0))
+            return "Indique el pago mínimo que aparece en su estado de cuenta.";
         return null;
     }
 
@@ -212,8 +381,31 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
                 : Math.Round(from.Currency == Currency.USD ? amount * Money.UsdRate : amount / Money.UsdRate, 2);
         }
         _item.CreditCardId = Type == MovementType.CardPayment ? SelectedCard!.Id : 0;
+        _item.CardPaymentKind = Type == MovementType.CardPayment ? PaymentKind : CardPaymentKind.Other;
         _item.CategoryId = ShowCategory ? Categories.SelectedId : 0;
         _item.Description = Description.Trim();
+        if (Type == MovementType.CardPayment && _item.Description.Length == 0 && PaymentKind != CardPaymentKind.Other)
+            _item.Description = PaymentKind switch
+            {
+                CardPaymentKind.StatementBalance => "Pago saldo al corte",
+                CardPaymentKind.CurrentBalance => "Pago saldo actual",
+                _ => "Pago mínimo"
+            };
+
+        // Recordar el mínimo de este corte para los próximos pagos del mismo ciclo.
+        if (Type == MovementType.CardPayment && PaymentKind == CardPaymentKind.Minimum && _cardLedger is not null
+            && await db.GetAsync<CreditCard>(SelectedCard!.Id) is { } card)
+        {
+            var min = Parse.Decimal(MinimumAmount);
+            var cutoff = _cardLedger.Status.LastCycle.Cutoff.Date;
+            if (card.MinimumPaymentCutoff?.Date != cutoff)
+            {
+                card.MinimumPaymentDop = card.MinimumPaymentUsd = 0;
+                card.MinimumPaymentCutoff = cutoff;
+            }
+            if (from.Currency == Currency.USD) card.MinimumPaymentUsd = min; else card.MinimumPaymentDop = min;
+            await db.SaveAsync(card);
+        }
         _item.Date = Date.Date;
         _item.IsConfirmed = IsConfirmed;
         await db.SaveMovementAsync(_item, from.Currency);

@@ -33,15 +33,62 @@
                         </BindableLayout.ItemTemplate>
                     </HorizontalStackLayout>
                 </ScrollView>
+                <!-- Pago de tarjeta: tarjeta, cuenta de origen y tipo de pago -->
+                <Border Style="{StaticResource Card}" IsVisible="{Binding ShowCard}">
+                    <VerticalStackLayout Spacing="2">
+                    <Label Text="Tarjeta a pagar" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" />
+                    <Label Text="Cuenta desde la que paga" Style="{StaticResource FieldLabel}" />
+                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
+                    <Label Text="Tipo de pago" Style="{StaticResource FieldLabel}" Margin="0,8,0,4" />
+                    <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding PaymentOptions}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PaymentOption">
+                                <Border StrokeThickness="1" Stroke="{AppThemeBinding Light=#D1D5DB, Dark=#4B5563}" Padding="12,10">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle CornerRadius="10" />
+                                    </Border.StrokeShape>
+                                    <Border.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MovementEditViewModel}}, Path=SelectPaymentKindCommand, x:DataType=vm:MovementEditViewModel}"
+                                                              CommandParameter="{Binding .}" />
+                                    </Border.GestureRecognizers>
+                                    <Border.Triggers>
+                                        <DataTrigger TargetType="Border" Binding="{Binding IsSelected}" Value="True">
+                                            <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                                            <Setter Property="StrokeThickness" Value="2" />
+                                        </DataTrigger>
+                                    </Border.Triggers>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                        <Label Text="○" FontSize="16" VerticalOptions="Center">
+                                            <Label.Triggers>
+                                                <DataTrigger TargetType="Label" Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Text" Value="●" />
+                                                    <Setter Property="TextColor" Value="{StaticResource Primary}" />
+                                                </DataTrigger>
+                                            </Label.Triggers>
+                                        </Label>
+                                        <Label Grid.Column="1" Text="{Binding Name}" VerticalOptions="Center" />
+                                        <Label Grid.Column="2" Text="{Binding ValueText}" FontFamily="OpenSansSemibold" VerticalOptions="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    <Label Text="Pago mínimo del estado de cuenta" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowMinimum}" Margin="0,8,0,0" />
+                    <Entry Text="{Binding MinimumAmount}" Keyboard="Numeric" Placeholder="Ej. 2,500.00" IsVisible="{Binding ShowMinimum}" />
+                    <Label Text="{Binding PaymentInfo}" Style="{StaticResource Muted}" FontSize="12" Margin="2,6,0,0" />
+                    </VerticalStackLayout>
+                </Border>
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Monto" Style="{StaticResource FieldLabel}" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <Label Text="{Binding CurrencySymbol}" Style="{StaticResource Muted}" FontSize="20" VerticalOptions="Center" />
-                        <Entry Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                        <Entry Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" IsReadOnly="{Binding IsAmountReadOnly}" />
                     </Grid>
-                    <Label Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
+                    <Label Text="Elija &quot;Otro monto&quot; para escribir una cantidad distinta." Style="{StaticResource Muted}" FontSize="12" IsVisible="{Binding IsAmountReadOnly}" />
+                    <Label Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowMainAccount}" />
+                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" IsVisible="{Binding ShowMainAccount}" />
                     <Label Text="{Binding ToAccountLabel}" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowToAccount}" />
                     <Picker Title="Seleccione una cuenta" ItemsSource="{Binding ToAccounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedToAccount}" IsVisible="{Binding ShowToAccount}" />
                     <Label Text="Monto recibido en la cuenta destino" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowToAmount}" />
@@ -51,8 +98,6 @@
                     </Grid>
                     <Label Text="Comisión (opcional)" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowFee}" />
                     <Entry Text="{Binding Fee}" Keyboard="Numeric" IsVisible="{Binding ShowFee}" />
-                    <Label Text="Tarjeta a pagar" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCard}" />
-                    <Picker Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" IsVisible="{Binding ShowCard}" />
                     </VerticalStackLayout>
                 </Border>
                 <Border Style="{StaticResource Card}" IsVisible="{Binding ShowCategory}">

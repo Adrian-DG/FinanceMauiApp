@@ -33,6 +33,15 @@ public enum LoanFrequency
 }
 
 /// <summary>Tipo de movimiento de una tarjeta de crédito.</summary>
+/// <summary>Cómo se eligió el monto de un pago de tarjeta.</summary>
+public enum CardPaymentKind
+{
+    Other = 0,            // Otro monto (indicado por el usuario)
+    StatementBalance = 1, // Saldo al corte
+    CurrentBalance = 2,   // Saldo actual
+    Minimum = 3           // Pago mínimo del estado de cuenta
+}
+
 public enum TransactionType
 {
     Charge = 0,  // Consumo
@@ -150,6 +159,8 @@ public class AccountMovement : EntityBase
     /// <summary>Tarjeta pagada (pago de tarjeta) y movimiento generado en la tarjeta.</summary>
     public int CreditCardId { get; set; }
     public int CardTransactionId { get; set; }
+    /// <summary>Tipo de pago de tarjeta elegido (saldo al corte, actual, mínimo u otro).</summary>
+    public CardPaymentKind CardPaymentKind { get; set; }
 
     /// <summary>false = pendiente / programado (aún no se ha realizado).</summary>
     public bool IsConfirmed { get; set; } = true;
@@ -212,6 +223,11 @@ public class CreditCard : EntityBase
 
     public decimal LimitDop { get; set; }
     public decimal LimitUsd { get; set; }
+
+    /// <summary>Pago mínimo del último estado de cuenta (lo indica el usuario), válido para el corte <see cref="MinimumPaymentCutoff"/>.</summary>
+    public decimal MinimumPaymentDop { get; set; }
+    public decimal MinimumPaymentUsd { get; set; }
+    public DateTime? MinimumPaymentCutoff { get; set; }
 
     /// <summary>Línea de crédito aparte para compras en cuotas (RD$; 0 = no tiene).</summary>
     public decimal InstallmentLimit { get; set; }
