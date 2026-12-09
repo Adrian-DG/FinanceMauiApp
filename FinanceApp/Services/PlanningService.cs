@@ -316,10 +316,10 @@ public class PlanningService(Database db)
     /// <summary>
     /// Disponible estimado al <paramref name="horizon"/>: saldo confirmado de las cuentas
     /// + ingresos por recibir − gastos por pagar (incluye vencidos sin confirmar) − cuotas − tarjetas.
+    /// Solo lee: los cargos automáticos se registran aparte con <see cref="AutoConfirmDueAsync"/>.
     /// </summary>
     public async Task<Projection> ProjectAsync(DateTime horizon)
     {
-        await AutoConfirmDueAsync();
         var result = new Projection { Horizon = horizon.Date };
         var balances = await GetBalancesAsync();
         foreach (var acc in await db.GetAllAsync<SavingsAccount>())
@@ -391,14 +391,29 @@ public class PlanningService(Database db)
     // ---------------------------------------------------------------- Cargos automáticos
 
     /// <summary>Confirma las ocurrencias vencidas de los ingresos/gastos marcados como automáticos.</summary>
+    /// <remarks>
+    /// Se serializa: si dos llamadas (inicio de la app e Inicio) corrieran a la vez,
+    /// ambas verían la misma ocurrencia pendiente y la registrarían dos veces.
+    /// Las ocurrencias sin cuenta asociada se omiten y quedan visibles como pendientes.
+    /// </remarks>
     public async Task AutoConfirmDueAsync()
     {
-        var due = (await GetScheduledAsync(PendingSince, DateTime.Today))
-            .Where(i => i.AutoConfirm && i.MovementId == 0)
-            .ToList();
-        foreach (var item in due)
-            await ConfirmAsync(item);
+        await _autoConfirmLock.WaitAsync();
+        try
+        {
+            var due = (await GetScheduledAsync(PendingSince, DateTime.Today))
+                .Where(i => i.AutoConfirm && i.MovementId == 0)
+                .ToList();
+            foreach (var item in due)
+                await ConfirmAsync(item);
+        }
+        finally
+        {
+            _autoConfirmLock.Release();
+        }
     }
+
+    private readonly SemaphoreSlim _autoConfirmLock = new(1, 1);
 
     // ---------------------------------------------------------------- Confirmar / omitir
 

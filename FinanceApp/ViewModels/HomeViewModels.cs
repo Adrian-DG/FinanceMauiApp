@@ -82,6 +82,8 @@ public partial class DashboardViewModel(PlanningService planning, Database db) :
             foreach (var h in Horizons)
                 h.IsSelected = h.Value == SelectedHorizon;
 
+            // Registra los cargos automáticos vencidos antes de calcular (operación explícita, no oculta en la proyección).
+            await planning.AutoConfirmDueAsync();
             var horizon = await ResolveHorizonAsync();
             var p = await planning.ProjectAsync(horizon);
             string F(decimal v) => Money.Format(v, Currency.DOP);
@@ -138,10 +140,19 @@ public partial class DashboardViewModel(PlanningService planning, Database db) :
             await Open(item); // necesita elegir cuenta
             return;
         }
-        var error = await planning.ConfirmAsync(item);
-        if (error is not null)
+        try
         {
-            await AlertAsync(error);
+            var error = await planning.ConfirmAsync(item);
+            if (error is not null)
+            {
+                await AlertAsync(error);
+                return;
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            await AlertAsync(ex.Message, "Error");
             return;
         }
         await Refresh();
@@ -155,7 +166,16 @@ public partial class DashboardViewModel(PlanningService planning, Database db) :
             ? $"¿Eliminar el movimiento pendiente \"{item.Concept}\"?"
             : $"¿Omitir \"{item.Concept}\" del {Money.ShortDate(item.Date)}? No se registrará ningún movimiento.";
         if (!await ConfirmAsync(msg)) return;
-        await planning.SkipAsync(item);
+        try
+        {
+            await planning.SkipAsync(item);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            await AlertAsync(ex.Message, "Error");
+            return;
+        }
         await Refresh();
     }
 
@@ -224,7 +244,17 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
     public bool RemindersNotSupported => !ReminderService.IsSupported;
     public string DatabasePath => Database.DatabasePath;
 
-    partial void OnShowPastChanged(bool value) => _ = LoadAsync();
+    partial void OnShowPastChanged(bool value) => _ = ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        try { await LoadAsync(); }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            await AlertAsync(ex.Message, "Error");
+        }
+    }
 
     public override async Task LoadAsync()
     {

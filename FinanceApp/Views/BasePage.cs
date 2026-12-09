@@ -1,3 +1,4 @@
+using FinanceApp.Services;
 using FinanceApp.ViewModels;
 
 namespace FinanceApp.Views;
@@ -8,7 +9,16 @@ public class BasePage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (BindingContext is ILoadable loadable)
+        if (BindingContext is not ILoadable loadable) return;
+        try
+        {
             await loadable.LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            // async void: una excepción aquí cerraría la app.
+            CrashLog.Write(ex);
+            try { await DisplayAlertAsync("Error", ex.Message, "OK"); } catch { }
+        }
     }
 }

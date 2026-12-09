@@ -306,6 +306,12 @@ public partial class MovementsViewModel(Database db) : BaseViewModel, IQueryAttr
             HasPending = pending > 0;
             PendingText = $"{pending} movimiento(s) pendiente(s) de confirmar";
         }
+        catch (Exception ex)
+        {
+            // Se invoca también sin await (al cambiar la cuenta): no dejar escapar la excepción.
+            CrashLog.Write(ex);
+            await AlertAsync(ex.Message, "Error");
+        }
         finally
         {
             IsBusy = false;

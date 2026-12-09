@@ -6,11 +6,13 @@ namespace FinanceApp;
 public partial class App : Application
 {
     private readonly ReminderService _reminders;
+    private readonly PlanningService _planning;
 
-    public App(ReminderService reminders)
+    public App(ReminderService reminders, PlanningService planning)
     {
         InitializeComponent();
         _reminders = reminders;
+        _planning = planning;
         var culture = CultureInfo.GetCultureInfo("es-DO");
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
@@ -22,13 +24,28 @@ public partial class App : Application
     protected override async void OnStart()
     {
         base.OnStart();
+        await AutoConfirmAsync();
         await SetUpRemindersAsync();
     }
 
     protected override async void OnResume()
     {
         base.OnResume();
+        await AutoConfirmAsync();
         await SetUpRemindersAsync();
+    }
+
+    /// <summary>Registra los cargos/ingresos automáticos vencidos (antes de programar recordatorios).</summary>
+    private async Task AutoConfirmAsync()
+    {
+        try
+        {
+            await _planning.AutoConfirmDueAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+        }
     }
 
     /// <summary>Pide permiso (primera vez) y reprograma los recordatorios con los datos actuales.</summary>

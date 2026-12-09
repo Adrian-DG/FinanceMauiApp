@@ -44,12 +44,7 @@ public class Database
             await conn.CreateTableAsync<Holiday>();
             await conn.CreateTableAsync<Debt>();
 
-            if (await conn.Table<Holiday>().CountAsync() == 0)
-            {
-                var year = DateTime.Today.Year;
-                await conn.InsertAllAsync(HolidayGenerator.DominicanRepublic(year)
-                    .Concat(HolidayGenerator.DominicanRepublic(year + 1)));
-            }
+            await EnsureHolidaysAsync(conn);
 
             if (await conn.Table<Category>().CountAsync() == 0)
                 await SeedCategoriesAsync(conn);
@@ -61,6 +56,23 @@ public class Database
         {
             _initLock.Release();
         }
+    }
+
+    /// <summary>
+    /// Genera los feriados del año actual y del siguiente si ese año no tiene ninguno.
+    /// Así el calendario laboral sigue siendo correcto con el paso de los años; si el usuario
+    /// ya editó los feriados de un año (tiene al menos uno), no se toca.
+    /// </summary>
+    private static async Task EnsureHolidaysAsync(SQLiteAsyncConnection conn)
+    {
+        var year = DateTime.Today.Year;
+        var years = (await conn.Table<Holiday>().ToListAsync()).Select(h => h.Date.Year).ToHashSet();
+        var toAdd = new[] { year, year + 1 }
+            .Where(y => !years.Contains(y))
+            .SelectMany(HolidayGenerator.DominicanRepublic)
+            .ToList();
+        if (toAdd.Count > 0)
+            await conn.InsertAllAsync(toAdd);
     }
 
     private static async Task SeedCategoriesAsync(SQLiteAsyncConnection conn)
