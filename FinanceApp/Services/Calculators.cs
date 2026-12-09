@@ -87,6 +87,40 @@ public static class CardCalculator
 
     public static decimal SignedAmount(CardTransaction t) => t.Type == TransactionType.Payment ? -t.Amount : t.Amount;
 
+    /// <summary>
+    /// Movimientos iniciales: lo facturado como cargo al corte; la diferencia con el saldo actual
+    /// como consumo posterior al corte (si es mayor) o como pago ya hecho (si es menor).
+    /// </summary>
+    public static List<CardTransaction> OpeningTransactions(int cardId, DateTime lastCutoff, DateTime today,
+        (decimal Cutoff, decimal Current) dop, (decimal Cutoff, decimal Current) usd)
+    {
+        var list = new List<CardTransaction>();
+        var after = lastCutoff.AddDays(1) > today ? today : lastCutoff.AddDays(1);
+        foreach (var ((cutoff, current), cur) in new[] { (dop, Currency.DOP), (usd, Currency.USD) })
+        {
+            if (cutoff > 0)
+                list.Add(new CardTransaction
+                {
+                    CreditCardId = cardId, Date = lastCutoff, Amount = cutoff, Currency = cur,
+                    Type = TransactionType.Charge, ExcludeFromRewards = true, Description = "Saldo inicial (al corte)"
+                });
+            var diff = current - cutoff;
+            if (diff > 0)
+                list.Add(new CardTransaction
+                {
+                    CreditCardId = cardId, Date = after, Amount = diff, Currency = cur,
+                    Type = TransactionType.Charge, ExcludeFromRewards = true, Description = "Saldo inicial (después del corte)"
+                });
+            else if (diff < 0)
+                list.Add(new CardTransaction
+                {
+                    CreditCardId = cardId, Date = after, Amount = -diff, Currency = cur,
+                    Type = TransactionType.Payment, Description = "Saldo inicial (pagos desde el corte)"
+                });
+        }
+        return list;
+    }
+
     public static CardStatus Status(CreditCard card, IReadOnlyList<CardTransaction> txs, BusinessCalendar cal, DateTime? today = null)
     {
         var day = (today ?? DateTime.Today).Date;

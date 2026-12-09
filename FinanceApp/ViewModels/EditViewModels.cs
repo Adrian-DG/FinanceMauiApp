@@ -160,19 +160,51 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
     private decimal _loadedRewardsBalance;
     [ObservableProperty] public partial string Preview { get; set; } = string.Empty;
 
-    // Saldo actual al crear la tarjeta (si ya tiene deuda)
-    public IReadOnlyList<PickerOption> OpeningModes { get; } =
-    [
-        new(0, "Ya está en el corte (facturado, se paga en la próxima fecha de pago)"),
-        new(1, "Es posterior al corte (aún no facturado, entra en el próximo corte)")
-    ];
+    // Deuda al crear la tarjeta: saldo al último corte (facturado) y saldo actual (lo que muestra el banco hoy).
+    [ObservableProperty] public partial string OpeningCutoffDop { get; set; } = string.Empty;
+    [ObservableProperty] public partial string OpeningCutoffUsd { get; set; } = string.Empty;
     [ObservableProperty] public partial string OpeningDop { get; set; } = string.Empty;
     [ObservableProperty] public partial string OpeningUsd { get; set; } = string.Empty;
-    [ObservableProperty] public partial PickerOption? SelectedOpeningMode { get; set; }
+    [ObservableProperty] public partial string OpeningCutoffText { get; set; } = string.Empty;
     [ObservableProperty] public partial string OpeningPreview { get; set; } = string.Empty;
     public bool IsNew => !IsExisting;
 
-    partial void OnSelectedOpeningModeChanged(PickerOption? value) => _ = UpdatePreviewAsync();
+    partial void OnOpeningCutoffDopChanged(string value) => UpdateOpeningPreview();
+    partial void OnOpeningCutoffUsdChanged(string value) => UpdateOpeningPreview();
+    partial void OnOpeningDopChanged(string value) => UpdateOpeningPreview();
+    partial void OnOpeningUsdChanged(string value) => UpdateOpeningPreview();
+
+    private CardCycle? _openingLast, _openingNext;
+
+    /// <summary>Saldo al corte y saldo actual de una moneda (en blanco = cero / igual al corte).</summary>
+    private static (decimal Cutoff, decimal Current) OpeningPair(string cutoffText, string currentText)
+    {
+        var cutoff = Math.Max(0, Parse.Decimal(cutoffText));
+        var current = string.IsNullOrWhiteSpace(currentText) ? cutoff : Math.Max(0, Parse.Decimal(currentText));
+        return (cutoff, current);
+    }
+
+    private void UpdateOpeningPreview()
+    {
+        if (_openingLast is not { } last || _openingNext is not { } next) return;
+        var lines = new List<string>();
+        var overdue = false;
+        foreach (var (cut, now, cur) in new[] { (OpeningCutoffDop, OpeningDop, Currency.DOP), (OpeningCutoffUsd, OpeningUsd, Currency.USD) })
+        {
+            var (c, n) = OpeningPair(cut, now);
+            if (c == 0 && n == 0) continue;
+            var diff = n - c;
+            var pending = diff < 0 ? c + diff : c; // lo facturado menos lo pagado desde el corte
+            var text = $"{Money.Format(c, cur)} facturado";
+            if (diff > 0) text += $" + {Money.Format(diff, cur)} en consumos nuevos (corte del {Money.ShortDate(next.Cutoff)})";
+            else if (diff < 0) text += $" − {Money.Format(-diff, cur)} ya pagados";
+            text += $" → por pagar al {Money.ShortDate(last.PaymentDue)}: {Money.Format(pending, cur)}";
+            lines.Add(text);
+            overdue |= pending > 0 && last.PaymentDue < DateTime.Today;
+        }
+        if (overdue) lines.Add("⚠ La fecha de pago de ese corte ya pasó: aparecerá como pago vencido.");
+        OpeningPreview = string.Join("\n", lines);
+    }
 
     // Al eliminar, la página de detalle ya no existe: volver dos niveles.
     protected override string AfterDeleteRoute => "../..";
@@ -200,8 +232,7 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         _loadedRewardsBalance = _item.RewardsBalance;
         RewardsBalance = _item.RewardsBalance != 0 ? Parse.Text(_item.RewardsBalance) : string.Empty;
         RewardsValue = _item.RewardsValueDop > 0 ? Parse.Text(_item.RewardsValueDop) : string.Empty;
-        OpeningDop = OpeningUsd = string.Empty;
-        SelectedOpeningMode = OpeningModes[0];
+        OpeningDop = OpeningUsd = OpeningCutoffDop = OpeningCutoffUsd = string.Empty;
         OnPropertyChanged(nameof(IsNew));
         await UpdatePreviewAsync();
     }
@@ -234,10 +265,10 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         var (last, next) = CardCalculator.Cycles(temp, DateTime.Today, cal);
         Preview = $"Último corte: {Money.Date(last.Cutoff)} → pago {Money.Date(last.PaymentDue)}\n"
                 + $"Próximo corte: {Money.Date(next.Cutoff)} → pago {Money.Date(next.PaymentDue)}";
-        OpeningPreview = SelectedOpeningMode?.Value == 1
-            ? $"Se registrará como consumo del ciclo actual: se paga el {Money.Date(next.PaymentDue)}."
-            : $"Se registrará en el corte del {Money.Date(last.Cutoff)}: se paga el {Money.Date(last.PaymentDue)}."
-              + (last.PaymentDue < DateTime.Today ? " ⚠ Esa fecha ya pasó: aparecerá como pago vencido." : "");
+        _openingLast = last;
+        _openingNext = next;
+        OpeningCutoffText = $"Saldo al corte = lo facturado el {Money.Date(last.Cutoff)}. Saldo actual = lo que debe hoy (incluye consumos y pagos posteriores al corte).";
+        UpdateOpeningPreview();
     }
 
     protected override string? Validate()
@@ -246,8 +277,10 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         if (string.IsNullOrWhiteSpace(Name)) return "Indique el nombre de la tarjeta.";
         if (Parse.Int(CutoffDay) is < 1 or > 31) return "El día de corte debe estar entre 1 y 31.";
         if (Parse.Int(PaymentDueDays, -1) is < 0 or > 60) return "Los días para pagar deben estar entre 0 y 60.";
-        if (!string.IsNullOrWhiteSpace(OpeningDop) && !Parse.TryDecimal(OpeningDop, out _)) return "El saldo en pesos no es válido.";
-        if (!string.IsNullOrWhiteSpace(OpeningUsd) && !Parse.TryDecimal(OpeningUsd, out _)) return "El saldo en dólares no es válido.";
+        if (!string.IsNullOrWhiteSpace(OpeningCutoffDop) && !Parse.TryDecimal(OpeningCutoffDop, out _)) return "El saldo al corte en pesos no es válido.";
+        if (!string.IsNullOrWhiteSpace(OpeningCutoffUsd) && !Parse.TryDecimal(OpeningCutoffUsd, out _)) return "El saldo al corte en dólares no es válido.";
+        if (!string.IsNullOrWhiteSpace(OpeningDop) && !Parse.TryDecimal(OpeningDop, out _)) return "El saldo actual en pesos no es válido.";
+        if (!string.IsNullOrWhiteSpace(OpeningUsd) && !Parse.TryDecimal(OpeningUsd, out _)) return "El saldo actual en dólares no es válido.";
         if (!string.IsNullOrWhiteSpace(InstallmentLimit) && !Parse.TryDecimal(InstallmentLimit, out _)) return "El monto de la línea de cuotas no es válido.";
         if (RewardsEnabled)
         {
@@ -277,22 +310,9 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
 
         // Deuda existente al momento de registrar la tarjeta.
         var (last, _) = CardCalculator.Cycles(_item, DateTime.Today, await planning.GetCalendarAsync());
-        var afterCutoff = SelectedOpeningMode?.Value == 1;
-        var date = afterCutoff ? (last.Cutoff.AddDays(1) > DateTime.Today ? DateTime.Today : last.Cutoff.AddDays(1)) : last.Cutoff;
-        foreach (var (text, cur) in new[] { (OpeningDop, Currency.DOP), (OpeningUsd, Currency.USD) })
-        {
-            if (!Parse.TryDecimal(text, out var amount) || amount <= 0) continue;
-            await Db.SaveAsync(new CardTransaction
-            {
-                CreditCardId = _item.Id,
-                Date = date,
-                Amount = amount,
-                Currency = cur,
-                Type = TransactionType.Charge,
-                ExcludeFromRewards = true,
-                Description = afterCutoff ? "Saldo inicial (después del corte)" : "Saldo inicial (al corte)"
-            });
-        }
+        foreach (var tx in CardCalculator.OpeningTransactions(_item.Id, last.Cutoff, DateTime.Today,
+                     OpeningPair(OpeningCutoffDop, OpeningDop), OpeningPair(OpeningCutoffUsd, OpeningUsd)))
+            await Db.SaveAsync(tx);
     }
 
     protected override async Task<bool> DeleteItemAsync()
