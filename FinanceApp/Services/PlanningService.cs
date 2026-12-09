@@ -34,6 +34,8 @@ public class ScheduledItem
     /// <summary>Tarjeta a la que se carga (suscripciones / gastos con tarjeta).</summary>
     public int CreditCardId { get; init; }
     public bool AutoConfirm { get; init; }
+    /// <summary>Monto variable: <see cref="Amount"/> es una estimación y el real se pide al confirmar.</summary>
+    public bool IsVariable { get; init; }
 
     public bool IsCardCharge => CreditCardId != 0 && Kind == RecurringKind.Expense;
 
@@ -58,7 +60,7 @@ public class ScheduledItem
     public bool HasTimingText => !string.IsNullOrEmpty(TimingText);
 
     public string DateText => Money.Date(Date);
-    public string AmountText => (Amount >= 0 ? "+" : "−") + Money.Format(Math.Abs(Amount), Currency);
+    public string AmountText => (IsVariable ? "≈ " : "") + (Amount >= 0 ? "+" : "−") + Money.Format(Math.Abs(Amount), Currency);
     public string KindText => Kind switch
     {
         RecurringKind.Income => "Ingreso",
@@ -221,9 +223,15 @@ public class PlanningService(Database db)
             .GroupBy(p => Key(p.Kind, p.ItemId, p.Date.Date))
             .ToDictionary(g => g.Key, g => g.Last());
 
+        // Montos registrados de cada recurrente (para estimar los de monto variable).
+        var history = RecurringHistory(movements, await db.GetAllAsync<CardTransaction>());
+
         // Ingresos y gastos recurrentes
         void AddRecurring(RecurringItem item, int sign)
         {
+            var estimate = item.IsVariable && item.EstimateFromHistory
+                ? VariableEstimate(history.GetValueOrDefault((item.KindOf(), item.Id)))
+                : null;
             var kind = item.KindOf();
             // Fechas originales en el rango que no se pospusieron + pospuestas cuya nueva fecha cae en el rango.
             var dates = RecurrenceCalculator.Occurrences(item, from, to)
@@ -244,8 +252,9 @@ public class PlanningService(Database db)
                 {
                     Kind = kind, ItemId = item.Id, Date = d, OccurrenceDate = original, Concept = item.Name,
                     Detail = detail, Currency = item.Currency,
-                    Amount = sign * item.AmountOn(original), AccountId = item.AccountId, CategoryId = item.CategoryId,
-                    ReminderDaysBefore = item.ReminderDaysBefore, CreditCardId = cardId, AutoConfirm = item.AutoConfirm
+                    Amount = sign * (estimate ?? item.AmountOn(original)), AccountId = item.AccountId, CategoryId = item.CategoryId,
+                    ReminderDaysBefore = item.ReminderDaysBefore, CreditCardId = cardId,
+                    AutoConfirm = item.AutoConfirm && !item.IsVariable, IsVariable = item.IsVariable
                 });
             }
         }
@@ -501,6 +510,40 @@ public class PlanningService(Database db)
     }
 
     private readonly SemaphoreSlim _autoConfirmLock = new(1, 1);
+
+    // ---------------------------------------------------------------- Monto variable
+
+    /// <summary>Cuántos registros recientes se promedian para estimar un monto variable.</summary>
+    public const int VariableHistoryCount = 3;
+
+    /// <summary>
+    /// Montos confirmados de cada ingreso/gasto recurrente, del más reciente al más viejo
+    /// (movimientos de cuenta y cargos a tarjeta).
+    /// </summary>
+    public static Dictionary<(RecurringKind Kind, int Id), List<decimal>> RecurringHistory(
+        IEnumerable<AccountMovement> movements, IEnumerable<CardTransaction> cardTransactions) =>
+        movements
+            .Where(m => m.IsConfirmed && m.RecurringId != 0 && m.RecurringKind is RecurringKind.Income or RecurringKind.Expense)
+            .Select(m => (m.RecurringKind, m.RecurringId, Date: m.OccurrenceDate ?? m.Date, m.Amount))
+            .Concat(cardTransactions
+                .Where(t => t.RecurringId != 0 && t.RecurringKind == RecurringKind.Expense && t.Type == TransactionType.Charge)
+                .Select(t => (t.RecurringKind, t.RecurringId, Date: t.OccurrenceDate ?? t.Date, t.Amount)))
+            .GroupBy(x => (x.RecurringKind, x.RecurringId))
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Date).Select(x => x.Amount).ToList());
+
+    /// <summary>Promedio de los últimos registros, o null si no hay ninguno.</summary>
+    public static decimal? VariableEstimate(IReadOnlyList<decimal>? recent) =>
+        recent is { Count: > 0 }
+            ? Math.Round(recent.Take(VariableHistoryCount).Average(), 2, MidpointRounding.AwayFromZero)
+            : null;
+
+    /// <summary>Estimación actual de un recurrente de monto variable (para mostrar en el formulario y la lista).</summary>
+    public async Task<(decimal? Estimate, int Count)> GetVariableEstimateAsync(RecurringItem item)
+    {
+        var history = RecurringHistory(await db.GetAllAsync<AccountMovement>(), await db.GetAllAsync<CardTransaction>());
+        var recent = history.GetValueOrDefault((item.KindOf(), item.Id));
+        return (VariableEstimate(recent), Math.Min(recent?.Count ?? 0, VariableHistoryCount));
+    }
 
     // ---------------------------------------------------------------- Confirmar / omitir
 

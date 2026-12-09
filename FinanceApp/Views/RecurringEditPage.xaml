@@ -41,6 +41,15 @@
                         <Switch Grid.Column="1" IsToggled="{Binding SplitSemiMonthly}" />
                     </Grid>
                     <Label Text="{Binding SplitInfo}" Style="{StaticResource Muted}" FontSize="12" Margin="2,2,0,0" />
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                        <Label Text="El monto cambia cada vez (comisiones, cashback, descuentos)" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding IsVariable}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsVariable}">
+                        <Label Text="Estimar con el promedio de los últimos registros" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding EstimateFromHistory}" />
+                    </Grid>
+                    <Label Text="{Binding VariableInfo}" Style="{StaticResource Muted}" FontSize="12" Margin="2,2,0,0" IsVisible="{Binding IsVariable}" />
                     <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0" IsVisible="{Binding CanPayWithCard}">
                         <Label Text="Se carga a una tarjeta de crédito" VerticalOptions="Center" />
                         <Switch Grid.Column="1" IsToggled="{Binding PayWithCard}" />
@@ -81,11 +90,11 @@
                     <Label Text="Opciones" Style="{StaticResource Strong}" />
                     <Label Text="Recordatorio" Style="{StaticResource FieldLabel}" />
                     <Picker Title="Recordatorio" ItemsSource="{Binding Reminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedReminder}" />
-                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" IsVisible="{Binding ShowAutoConfirm}">
                         <Label Text="{Binding AutoConfirmText}" VerticalOptions="Center" />
                         <Switch Grid.Column="1" IsToggled="{Binding AutoConfirm}" />
                     </Grid>
-                    <Label Text="Útil para débitos y cargos automáticos: no tendrá que confirmarlo cada vez." Style="{StaticResource Muted}" Margin="2,0,0,0" />
+                    <Label Text="Útil para débitos y cargos automáticos: no tendrá que confirmarlo cada vez." Style="{StaticResource Muted}" Margin="2,0,0,0" IsVisible="{Binding ShowAutoConfirm}" />
                     <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
                         <Label Text="Activo" VerticalOptions="Center" />
                         <Switch Grid.Column="1" IsToggled="{Binding IsActive}" />

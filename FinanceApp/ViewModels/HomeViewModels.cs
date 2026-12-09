@@ -201,6 +201,8 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
             await Open(item); // necesita elegir cuenta
             return;
         }
+        if (item.IsVariable && item.MovementId == 0 && !await AskVariableAmountAsync(item))
+            return;
         try
         {
             var error = await planning.ConfirmAsync(item);
@@ -217,6 +219,40 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
             return;
         }
         await Refresh();
+    }
+
+    /// <summary>
+    /// Pide el monto real de una ocurrencia de monto variable y lo deja en <paramref name="item"/>.
+    /// Con 0 ofrece omitirla. Devuelve false si no hay que registrar nada.
+    /// </summary>
+    private async Task<bool> AskVariableAmountAsync(ScheduledItem item)
+    {
+        var income = item.Kind == RecurringKind.Income; // el estimado puede ser 0: no usar el signo
+        var verb = income ? "recibió" : "pagó";
+        while (true)
+        {
+            var text = await PromptAsync(item.Concept,
+                $"¿Cuánto {verb}? Estimado: {Money.Format(Math.Abs(item.Amount), item.Currency)}.",
+                Parse.Text(Math.Abs(item.Amount)));
+            if (text is null) return false;
+            if (!Parse.TryDecimal(text, out var amount) || amount < 0)
+            {
+                await AlertAsync("Indique un monto válido.");
+                continue;
+            }
+            if (amount == 0)
+            {
+                if (await ConfirmAsync($"¿Omitir \"{item.Concept}\" del {Money.ShortDate(item.Date)}? No se registrará ningún movimiento."))
+                {
+                    try { await planning.SkipAsync(item); }
+                    catch (Exception ex) { CrashLog.Write(ex); await AlertAsync(ex.Message, "Error"); }
+                    await Refresh();
+                }
+                return false;
+            }
+            item.Amount = income ? amount : -amount;
+            return true;
+        }
     }
 
     [RelayCommand]
@@ -245,7 +281,8 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
     private async Task ReceiveEarly(ScheduledItem? item)
     {
         if (item is null || !item.CanReceiveEarly) return;
-        if (!await ConfirmAsync($"¿Registrar \"{item.Concept}\" ({Money.Format(Math.Abs(item.Amount), item.Currency)}) como recibido hoy?\n\n"
+        var amountText = item.IsVariable ? "" : $" ({Money.Format(Math.Abs(item.Amount), item.Currency)})";
+        if (!await ConfirmAsync($"¿Registrar \"{item.Concept}\"{amountText} como recibido hoy?\n\n"
                                 + $"Estaba programado para el {Money.ShortDate(item.OccurrenceDate)}; quedará marcado como adelantado.",
                 "Recibir adelantado"))
             return;

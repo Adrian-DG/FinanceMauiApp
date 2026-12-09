@@ -68,6 +68,11 @@ public static class DatabaseMigrations
         [
             Fill("Investments", "MaturityReminderDays", 7),
             Fill("Investments", "ValuationReminderDays", 30)
+        ]),
+        new(3, "Ingresos y gastos recurrentes de monto variable",
+        [
+            Fill("Incomes", "EstimateFromHistory", 1),
+            Fill("RecurringExpenses", "EstimateFromHistory", 1)
         ])
     ];
 

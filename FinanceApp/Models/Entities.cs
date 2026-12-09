@@ -419,6 +419,14 @@ public abstract class RecurringItem : EntityBase
     public int ReminderDaysBefore { get; set; } = 1;
     /// <summary>Registrar automáticamente cuando llegue la fecha (cargos automáticos).</summary>
     public bool AutoConfirm { get; set; }
+
+    /// <summary>
+    /// Monto variable (comisiones, cashback, descuentos): <see cref="Amount"/> es una estimación y el monto
+    /// real se pide al confirmar cada ocurrencia. No se registra automáticamente.
+    /// </summary>
+    public bool IsVariable { get; set; }
+    /// <summary>Monto variable: estimar con el promedio de los últimos registros (si hay) en vez de <see cref="Amount"/>.</summary>
+    public bool EstimateFromHistory { get; set; } = true;
 }
 
 public static class RecurringItemExtensions

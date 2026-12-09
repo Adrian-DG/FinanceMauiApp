@@ -725,6 +725,35 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
     [ObservableProperty] public partial string AmountLabel { get; set; } = "Monto";
     [ObservableProperty] public partial string Day1Label { get; set; } = "Día del mes";
 
+    // Monto variable (comisiones, cashback, descuentos): se estima y se pide el real al confirmar.
+    [ObservableProperty] public partial bool IsVariable { get; set; }
+    [ObservableProperty] public partial bool EstimateFromHistory { get; set; } = true;
+    [ObservableProperty] public partial string VariableInfo { get; set; } = string.Empty;
+    public bool ShowAutoConfirm => !IsVariable;
+    /// <summary>Montos registrados de este recurrente, del más reciente al más viejo.</summary>
+    protected List<decimal> History { get; set; } = [];
+
+    partial void OnIsVariableChanged(bool value)
+    {
+        if (value) AutoConfirm = false;
+        OnPropertyChanged(nameof(ShowAutoConfirm));
+        UpdateSplit();
+    }
+
+    partial void OnEstimateFromHistoryChanged(bool value) => UpdateSplit();
+
+    private void UpdateVariableInfo()
+    {
+        if (!IsVariable) { VariableInfo = string.Empty; return; }
+        var cur = SelectedAccount?.Currency ?? Currency.DOP;
+        var avg = PlanningService.VariableEstimate(History);
+        var n = Math.Min(History.Count, PlanningService.VariableHistoryCount);
+        VariableInfo = "Al confirmarlo en Inicio se le pedirá el monto real. "
+            + (!EstimateFromHistory ? "Las proyecciones usan el monto estimado."
+               : avg is { } a ? $"Las proyecciones usan el promedio de los últimos {(n == 1 ? "registro" : $"{n} registros")}: {Money.Format(a, cur)}."
+               : "Las proyecciones usan el monto estimado hasta que registre el primero; luego, el promedio de los últimos 3.");
+    }
+
     partial void OnSplitSemiMonthlyChanged(bool value) => UpdateSplit();
     partial void OnAmountChanged(string value) => UpdateSplit();
     partial void OnDay1Changed(string value) => UpdateSplit();
@@ -735,8 +764,9 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
         var semi = (Frequency)(SelectedFrequency?.Value ?? (int)Frequency.Monthly) == Frequency.SemiMonthly;
         ShowSplit = CanSplitSemiMonthly && semi;
         var split = ShowSplit && SplitSemiMonthly;
-        AmountLabel = split ? "Monto mensual" : semi ? "Monto de cada quincena" : "Monto";
+        AmountLabel = (split ? "Monto mensual" : semi ? "Monto de cada quincena" : "Monto") + (IsVariable ? " estimado" : "");
         Day1Label = semi ? "Día de la primera quincena" : "Día del mes";
+        UpdateVariableInfo();
         var cur = SelectedAccount?.Currency ?? Currency.DOP;
         if (!semi || !Parse.TryDecimal(Amount, out var a) || a <= 0) { SplitInfo = string.Empty; return; }
         var d1 = Math.Clamp(Parse.Int(Day1, 15), 1, 31);
@@ -792,7 +822,12 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
     protected override string? Validate()
     {
         if (string.IsNullOrWhiteSpace(Name)) return "Indique una descripción.";
-        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
+        if (IsVariable)
+        {
+            if (!string.IsNullOrWhiteSpace(Amount) && (!Parse.TryDecimal(Amount, out var est) || est < 0))
+                return "El monto estimado no es válido.";
+        }
+        else if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
         if (PayWithCard && SelectedCard is null) return "Seleccione la tarjeta (regístrela primero en Tarjetas).";
         if (PayWithCard && SelectedCardCurrency is { } cc && !SelectedCard!.Supports((Currency)cc.Value))
             return Options.CurrencyNotSupported(SelectedCard!);
@@ -835,6 +870,12 @@ public abstract class RecurringEditViewModel<T>(Database db) : RecurringFormView
         Day2 = Item.Day2.ToString();
         IsActive = Item.IsActive;
         AutoConfirm = Item.AutoConfirm;
+        History = IsExisting
+            ? PlanningService.RecurringHistory(await db.GetAllAsync<AccountMovement>(), await db.GetAllAsync<CardTransaction>())
+                .GetValueOrDefault((Item.KindOf(), Item.Id)) ?? []
+            : [];
+        IsVariable = Item.IsVariable;
+        EstimateFromHistory = Item.EstimateFromHistory;
         SplitSemiMonthly = IsExisting ? Item.SplitSemiMonthly : CanSplitSemiMonthly;
         await LoadExtraAsync(Item);
         SelectedCardCurrency = CardCurrencies.FirstOrDefault(o => o.Value == (int)Item.Currency) ?? CardCurrencies.FirstOrDefault();
@@ -865,7 +906,9 @@ public abstract class RecurringEditViewModel<T>(Database db) : RecurringFormView
         Item.Day1 = Math.Clamp(Parse.Int(Day1, 15), 1, 31);
         Item.Day2 = Math.Clamp(Parse.Int(Day2, 30), 1, 31);
         Item.IsActive = IsActive;
-        Item.AutoConfirm = AutoConfirm;
+        Item.IsVariable = IsVariable;
+        Item.EstimateFromHistory = EstimateFromHistory;
+        Item.AutoConfirm = AutoConfirm && !IsVariable;
         Item.SplitSemiMonthly = ShowSplit && SplitSemiMonthly;
         SaveExtra(Item);
         return db.SaveAsync(Item);

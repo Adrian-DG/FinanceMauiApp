@@ -105,7 +105,7 @@ public class ReminderService
             {
                 NotificationId = 1000 + n++,
                 Title = $"{verb} {whenText}",
-                Description = $"{item.Concept}: {Money.Format(Math.Abs(item.Amount), item.Currency)}",
+                Description = $"{item.Concept}: {(item.IsVariable ? "aprox. " : "")}{Money.Format(Math.Abs(item.Amount), item.Currency)}",
                 Schedule = new NotificationRequestSchedule { NotifyTime = when }
             });
         }
