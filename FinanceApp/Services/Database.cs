@@ -17,6 +17,86 @@ public class Database
 
     private void RaiseChanged() => Changed?.Invoke();
 
+    // ------------------------------------------------------------------ Respaldo / restauración
+
+    /// <summary>Tablas que debe tener un archivo para considerarse un respaldo de la app.</summary>
+    private static readonly string[] RequiredTables = ["SavingsAccounts", "Categories", "AccountMovements"];
+
+    /// <summary>Copia consistente de la base de datos (VACUUM INTO) en <paramref name="path"/>.</summary>
+    public async Task BackupToAsync(string path)
+    {
+        var conn = await GetConnectionAsync();
+        if (File.Exists(path)) File.Delete(path);
+        await conn.ExecuteAsync($"VACUUM INTO '{path.Replace("'", "''")}'");
+    }
+
+    /// <summary>¿El archivo es una base de datos de esta app? Devuelve el motivo si no lo es.</summary>
+    public static string? ValidateBackup(string path)
+    {
+        try
+        {
+            using (var fs = File.OpenRead(path))
+            {
+                var header = new byte[16];
+                if (fs.Read(header, 0, 16) < 16 || System.Text.Encoding.ASCII.GetString(header, 0, 15) != "SQLite format 3")
+                    return "El archivo no es un respaldo de Mis Finanzas.";
+            }
+            using var check = new SQLiteConnection(path, SQLiteOpenFlags.ReadOnly);
+            var tables = check.QueryScalars<string>("SELECT name FROM sqlite_master WHERE type = 'table'");
+            return RequiredTables.All(t => tables.Contains(t, StringComparer.OrdinalIgnoreCase))
+                ? null : "El archivo no contiene los datos de Mis Finanzas.";
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            return "No se pudo leer el archivo.";
+        }
+    }
+
+    /// <summary>Reemplaza la base de datos actual por la del respaldo (se valida antes).</summary>
+    public async Task RestoreFromAsync(string source)
+    {
+        if (ValidateBackup(source) is { } error) throw new InvalidOperationException(error);
+        await _initLock.WaitAsync();
+        try
+        {
+            // Copia de seguridad de lo actual por si algo falla a mitad.
+            var safety = DatabasePath + ".antes-de-restaurar";
+            if (_connection is not null)
+            {
+                try
+                {
+                    if (File.Exists(safety)) File.Delete(safety);
+                    await _connection.ExecuteAsync($"VACUUM INTO '{safety.Replace("'", "''")}'");
+                }
+                catch (Exception ex) { CrashLog.Write(ex); }
+                await _connection.CloseAsync();
+                _connection = null;
+            }
+            SQLiteAsyncConnection.ResetPool();
+            foreach (var ext in new[] { "-wal", "-shm", "-journal" })
+                if (File.Exists(DatabasePath + ext)) File.Delete(DatabasePath + ext);
+            File.Copy(source, DatabasePath, overwrite: true);
+        }
+        finally
+        {
+            _initLock.Release();
+        }
+        await GetConnectionAsync(); // crea tablas/columnas nuevas si el respaldo es de una versión anterior
+        RaiseChanged();
+    }
+
+    /// <summary>Sin datos propios (recién instalada): no hay cuentas, tarjetas, préstamos ni ingresos.</summary>
+    public async Task<bool> IsEmptyAsync()
+    {
+        var conn = await GetConnectionAsync();
+        return await conn.Table<SavingsAccount>().CountAsync() == 0
+            && await conn.Table<CreditCard>().CountAsync() == 0
+            && await conn.Table<Loan>().CountAsync() == 0
+            && await conn.Table<Income>().CountAsync() == 0
+            && await conn.Table<AccountMovement>().CountAsync() == 0;
+    }
+
     private async Task<SQLiteAsyncConnection> GetConnectionAsync()
     {
         if (_connection is not null)

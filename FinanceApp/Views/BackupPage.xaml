@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.BackupPage"
+                x:DataType="vm:BackupViewModel"
+                Title="{Binding Title}">
+    <ScrollView>
+        <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+            <Label Text="Al desinstalar la app, el sistema borra sus datos. Guarde respaldos para recuperarlos al reinstalar o al cambiar de teléfono." Style="{StaticResource Muted}" />
+
+            <!-- Crear respaldo -->
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Crear respaldo" Style="{StaticResource Strong}" />
+                    <Label Text="{Binding FolderText}" Style="{StaticResource Muted}" FontSize="13" />
+                    <Label Text="{Binding LastText}" FontSize="13" />
+                    <Button Text="💾 Guardar respaldo ahora" Command="{Binding SaveCommand}" IsVisible="{Binding CanSaveToFolder}" />
+                    <Button Text="📤 Compartir respaldo (Drive, correo, WhatsApp…)" Command="{Binding ShareCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanSaveToFolder}" Margin="0,4,0,0">
+                        <VerticalStackLayout VerticalOptions="Center">
+                            <Label Text="Respaldo automático diario" />
+                            <Label Text="Al abrir la app, una vez al día. Conserva los últimos 7." Style="{StaticResource Muted}" FontSize="12" />
+                        </VerticalStackLayout>
+                        <Switch Grid.Column="1" IsToggled="{Binding AutoBackup}" VerticalOptions="Center" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Restaurar -->
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Restaurar" Style="{StaticResource Strong}" />
+                    <Label Text="Reemplaza todos los datos actuales por los del respaldo. Si reinstaló la app, busque el archivo en Descargas › MisFinanzas (o donde lo compartió)." Style="{StaticResource Muted}" FontSize="13" />
+                    <Button Text="📂 Restaurar desde un archivo" Command="{Binding RestoreFromFileCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Label Text="Respaldos de este dispositivo" Style="{StaticResource FieldLabel}" IsVisible="{Binding HasBackups}" />
+                    <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding Backups}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BackupRow">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <VerticalStackLayout VerticalOptions="Center">
+                                        <Label Text="{Binding Name}" FontSize="13" />
+                                        <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" />
+                                    </VerticalStackLayout>
+                                    <Button Grid.Column="1" Text="Restaurar" Style="{StaticResource SecondaryButton}" VerticalOptions="Center"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:BackupViewModel}}, Path=RestoreRowCommand, x:DataType=vm:BackupViewModel}"
+                                            CommandParameter="{Binding .}" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</views:BasePage>

@@ -35,6 +35,7 @@ public partial class AppShell : Shell
         Routing.RegisterRoute(Routes.Debts, typeof(DebtsPage));
         Routing.RegisterRoute(Routes.LoanSimulator, typeof(LoanSimulatorPage));
         Routing.RegisterRoute(Routes.Security, typeof(SecurityPage));
+        Routing.RegisterRoute(Routes.Backup, typeof(BackupPage));
         Routing.RegisterRoute(Routes.CardInstallmentEdit, typeof(CardInstallmentEditPage));
         Routing.RegisterRoute(Routes.Investments, typeof(InvestmentsPage));
         Routing.RegisterRoute(Routes.Health, typeof(HealthPage));

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia de seguridad en la nube y transferencia entre dispositivos (Android 12+). -->
+<data-extraction-rules>
+	<cloud-backup>
+		<include domain="file" path="." />
+		<include domain="sharedpref" path="." />
+		<exclude domain="file" path="errores.log" />
+	</cloud-backup>
+	<device-transfer>
+		<include domain="file" path="." />
+		<include domain="sharedpref" path="." />
+		<exclude domain="file" path="errores.log" />
+	</device-transfer>
+</data-extraction-rules>

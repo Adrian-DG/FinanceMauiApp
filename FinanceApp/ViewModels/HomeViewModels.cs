@@ -7,7 +7,7 @@ using FinanceApp.Services;
 namespace FinanceApp.ViewModels;
 
 /// <summary>Inicio: disponible estimado para gastar, pendientes por confirmar y próximos pagos.</summary>
-public partial class DashboardViewModel(PlanningService planning, Database db) : BaseViewModel
+public partial class DashboardViewModel(PlanningService planning, Database db, BackupService backups) : BaseViewModel
 {
     private const int HorizonEndOfMonth = 0, Horizon15 = 1, Horizon30 = 2, HorizonNextMonth = 3, HorizonPayday = 4;
 
@@ -45,7 +45,26 @@ public partial class DashboardViewModel(PlanningService planning, Database db) :
         set => Preferences.Default.Set("Horizon", value);
     }
 
-    public override Task LoadAsync() => Refresh();
+    public override async Task LoadAsync()
+    {
+        await Refresh();
+        await OfferRestoreAsync();
+    }
+
+    /// <summary>App recién instalada y vacía: ofrecer (una vez) restaurar un respaldo.</summary>
+    private async Task OfferRestoreAsync()
+    {
+        try
+        {
+            if (!await backups.ShouldOfferRestoreAsync()) return;
+            if (await ConfirmAsync("No hay datos registrados. Si reinstaló la app o cambió de teléfono, puede restaurar un respaldo. ¿Desea hacerlo ahora?", "¿Restaurar sus datos?"))
+                await GoToAsync(Routes.Backup);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+        }
+    }
 
     [RelayCommand]
     private Task SelectHorizon(ChipOption? chip)
@@ -293,6 +312,7 @@ public partial class MoreViewModel : BaseViewModel
         new("🧮", "Simulador de préstamos", "¿Cuánto ahorro si abono a capital?", Routes.LoanSimulator),
         new("🏷", "Categorías", "Categorías y subcategorías", Routes.Categories),
         new("🏦", "Bancos", "Instituciones bancarias", Routes.Banks),
+        new("💾", "Respaldo de datos", "Guardar y restaurar su información", Routes.Backup),
         new("🔒", "Seguridad y acceso", "Usuario, clave y huella", Routes.Security),
         new("⚙", "Ajustes", "Recordatorios, tasa del dólar, feriados", Routes.Settings)
     ];

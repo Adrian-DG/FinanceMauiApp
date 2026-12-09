@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copia de seguridad de Android (Android 6 a 11): base de datos y preferencias de la app. -->
+<full-backup-content>
+	<include domain="file" path="." />
+	<include domain="sharedpref" path="." />
+	<exclude domain="file" path="errores.log" />
+</full-backup-content>

@@ -53,6 +53,7 @@ public partial class App : Application
         base.OnStart();
         await AutoConfirmAsync();
         await SetUpRemindersAsync();
+        await _services.GetRequiredService<BackupService>().AutoBackupIfDueAsync();
     }
 
     protected override void OnSleep()
@@ -69,6 +70,7 @@ public partial class App : Application
             _window.Page = CreateLockPage();
         await AutoConfirmAsync();
         await SetUpRemindersAsync();
+        await _services.GetRequiredService<BackupService>().AutoBackupIfDueAsync();
     }
 
     /// <summary>Registra los cargos/ingresos automáticos vencidos (antes de programar recordatorios).</summary>
