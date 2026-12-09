@@ -17,6 +17,7 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
     private ScheduledItem? _scheduled;
     private int _initAccountId, _initCardId, _initDebtId;
     private MovementType? _initType;
+    private DateTime? _occurrenceDate;
     private string? _initAmount, _initDescription;
 
     public ObservableCollection<ChipOption> Types { get; } =
@@ -83,9 +84,7 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
 
         Title = IsExisting ? "Editar movimiento" : _scheduled is not null ? "Confirmar movimiento"
             : _item.DebtId != 0 ? "Abono / cobro de deuda" : "Nuevo movimiento";
-        ScheduledInfo = _scheduled is null ? string.Empty
-            : $"Programado para el {Money.Date(_scheduled.Date)}. Ajuste el monto si fue distinto y guarde para confirmarlo.";
-        HasScheduledInfo = _scheduled is not null && _scheduled.MovementId == 0;
+        _occurrenceDate = _item.RecurringKind != RecurringKind.None ? _item.OccurrenceDate : null;
 
         Accounts.Clear();
         foreach (var acc in await AccountChoice.LoadAsync(db))
@@ -107,6 +106,7 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         Description = _item.Description;
         Date = _item.Date;
         IsConfirmed = _item.IsConfirmed || _scheduled is not null;
+        UpdateScheduledInfo();
 
         await Categories.LoadAsync(db, _item.Type == MovementType.Income ? CategoryKind.Income : CategoryKind.Expense, _item.CategoryId);
         SetType(_item.Type);
@@ -143,6 +143,31 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         if (ShowCategory)
             Categories.SetKind(type == MovementType.Income ? CategoryKind.Income : CategoryKind.Expense);
         UpdateCurrencies();
+    }
+
+    partial void OnDateChanged(DateTime value) => UpdateScheduledInfo();
+
+    /// <summary>Fecha programada de la ocurrencia y si se registra adelantada o atrasada según la fecha elegida.</summary>
+    private void UpdateScheduledInfo()
+    {
+        if (_occurrenceDate is not { } scheduled)
+        {
+            ScheduledInfo = string.Empty;
+            HasScheduledInfo = false;
+            return;
+        }
+        var timing = Timing.Text(Date, scheduled);
+        var status = timing switch
+        {
+            "Adelantado" => $" Con la fecha indicada quedará como adelantado ({(scheduled.Date - Date.Date).Days} día(s) antes).",
+            "Atrasado" => $" Con la fecha indicada quedará como atrasado ({(Date.Date - scheduled.Date).Days} día(s) después).",
+            _ => string.Empty
+        };
+        var hint = _scheduled is not null && _scheduled.MovementId == 0
+            ? " Ajuste el monto o la fecha si fue distinto y guarde para confirmarlo."
+            : string.Empty;
+        ScheduledInfo = $"Programado para el {Money.Date(scheduled)}.{status}{hint}";
+        HasScheduledInfo = true;
     }
 
     partial void OnSelectedAccountChanged(AccountChoice? value) => UpdateCurrencies();
@@ -297,7 +322,10 @@ public partial class MovementsViewModel(Database db) : BaseViewModel, IQueryAttr
                     Subtitle = $"{Money.ShortDate(m.Date)} · {detail}",
                     Right = (delta > 0 ? "+" : delta < 0 ? "−" : "") + Money.Format(shown, cur),
                     RightDetail = m.Fee > 0 ? $"Comisión {Money.Format(m.Fee, cur)}" : string.Empty,
-                    Badge = m.IsConfirmed ? string.Empty : "Pendiente",
+                    // Pendiente, o puntualidad respecto a la fecha programada (ingresos recibidos antes/después).
+                    Badge = !m.IsConfirmed ? "Pendiente"
+                        : m.RecurringKind != RecurringKind.None ? Timing.Text(m.Date, m.OccurrenceDate)
+                        : string.Empty,
                     Tone = delta > 0 ? Tone.Positive : delta < 0 ? Tone.Negative : Tone.Neutral
                 });
             }

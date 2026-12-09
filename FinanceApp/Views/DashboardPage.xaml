@@ -91,6 +91,9 @@
                                             <Label Text="{Binding Concept}" Style="{StaticResource Strong}" />
                                             <Label Text="{Binding Detail}" Style="{StaticResource Muted}" />
                                             <Label Text="{Binding WhenText}" FontSize="12" FontFamily="OpenSansSemibold" TextColor="{StaticResource Warning}" />
+                                            <Border Style="{StaticResource Badge}" IsVisible="{Binding HasTimingText}" HorizontalOptions="Start" Margin="0,2,0,0">
+                                                <Label Text="{Binding TimingText}" Style="{StaticResource BadgeText}" />
+                                            </Border>
                                         </VerticalStackLayout>
                                         <Label Grid.Column="1" Text="{Binding AmountText}" Style="{StaticResource Strong}" VerticalOptions="Start"
                                                TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}">
@@ -100,10 +103,13 @@
                                                 </DataTrigger>
                                             </Label.Triggers>
                                         </Label>
-                                        <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
                                             <Button Text="Omitir" Style="{StaticResource SecondaryButton}" FontSize="13" MinimumHeightRequest="40" Padding="8"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=SkipCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
-                                            <Button Grid.Column="1" Text="✓ Confirmar" FontSize="13" MinimumHeightRequest="40" Padding="8"
+                                            <Button Grid.Column="1" Text="Posponer" Style="{StaticResource SecondaryButton}" FontSize="13" MinimumHeightRequest="40" Padding="12,8"
+                                                    IsVisible="{Binding CanPostpone}"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=PostponeCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
+                                            <Button Grid.Column="2" Text="✓ Confirmar" FontSize="13" MinimumHeightRequest="40" Padding="8"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=ConfirmCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
                                         </Grid>
                                     </Grid>
@@ -118,14 +124,22 @@
                         <VerticalStackLayout BindableLayout.ItemsSource="{Binding Upcoming}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="services:ScheduledItem">
-                                    <Grid ColumnDefinitions="*,Auto" Padding="14,10" ColumnSpacing="8">
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Padding="14,10" ColumnSpacing="8" RowSpacing="6">
                                         <Grid.GestureRecognizers>
                                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=OpenCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
                                         </Grid.GestureRecognizers>
                                         <VerticalStackLayout Spacing="1">
                                             <Label Text="{Binding Concept}" />
                                             <Label Text="{Binding WhenText}" Style="{StaticResource Muted}" FontSize="12" />
+                                            <Label Text="{Binding TimingText}" IsVisible="{Binding HasTimingText}" FontSize="12" FontFamily="OpenSansSemibold" TextColor="{StaticResource Warning}" />
                                         </VerticalStackLayout>
+                                        <!-- Ingresos: recibir antes de la fecha o posponer -->
+                                        <HorizontalStackLayout Grid.Row="1" Grid.ColumnSpan="2" Spacing="8" IsVisible="{Binding HasActions}" HorizontalOptions="End">
+                                            <Button Text="Posponer" Style="{StaticResource SecondaryButton}" FontSize="12" MinimumHeightRequest="34" Padding="10,4"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=PostponeCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
+                                            <Button Text="✓ Recibir ya" FontSize="12" MinimumHeightRequest="34" Padding="10,4" IsVisible="{Binding CanReceiveEarly}"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=ReceiveEarlyCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
+                                        </HorizontalStackLayout>
                                         <Label Grid.Column="1" Text="{Binding AmountText}" FontFamily="OpenSansSemibold" VerticalOptions="Center"
                                                TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}">
                                             <Label.Triggers>
@@ -147,4 +161,4 @@
         <Button Text="+" Style="{StaticResource Fab}" Command="{Binding AddMovementCommand}" SemanticProperties.Description="Registrar movimiento" />
     </Grid>
 </views:BasePage>
-
+

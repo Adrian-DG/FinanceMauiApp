@@ -12,7 +12,17 @@ public class ScheduledItem
     public int ItemId { get; init; }
     /// <summary>Id del movimiento pendiente (solo para movimientos manuales).</summary>
     public int MovementId { get; init; }
+    /// <summary>Fecha esperada (la nueva fecha si la ocurrencia fue pospuesta).</summary>
     public DateTime Date { get; init; }
+
+    private DateTime? _occurrenceDate;
+    /// <summary>Fecha programada original: identifica la ocurrencia (igual a <see cref="Date"/> si no se pospuso).</summary>
+    public DateTime OccurrenceDate
+    {
+        get => _occurrenceDate ?? Date;
+        init => _occurrenceDate = value;
+    }
+
     public string Concept { get; init; } = string.Empty;
     public string Detail { get; init; } = string.Empty;
     public Currency Currency { get; init; }
@@ -30,6 +40,23 @@ public class ScheduledItem
     public bool IsOverdue => Date.Date < DateTime.Today;
     public bool IsIncome => Amount >= 0;
     public bool IsManual => Kind == RecurringKind.None;
+
+    /// <summary>Ocurrencia recurrente movida a otra fecha.</summary>
+    public bool IsPostponed => MovementId == 0 && OccurrenceDate.Date != Date.Date;
+    /// <summary>Los ingresos recurrentes pueden posponerse.</summary>
+    public bool CanPostpone => Kind == RecurringKind.Income && MovementId == 0;
+    /// <summary>Ingreso futuro que puede registrarse hoy como adelantado.</summary>
+    public bool CanReceiveEarly => CanPostpone && Date.Date > DateTime.Today;
+    public bool HasActions => CanPostpone;
+
+    /// <summary>Estatus respecto a la fecha programada: atrasado si se pospuso o ya pasó su fecha.</summary>
+    public string TimingText =>
+        IsPostponed && Date.Date > OccurrenceDate.Date ? $"Atrasado · programado el {Money.ShortDate(OccurrenceDate)}"
+        : IsPostponed ? $"Adelantado · programado el {Money.ShortDate(OccurrenceDate)}"
+        : Kind == RecurringKind.Income && MovementId == 0 && IsOverdue ? "Atrasado"
+        : string.Empty;
+    public bool HasTimingText => !string.IsNullOrEmpty(TimingText);
+
     public string DateText => Money.Date(Date);
     public string AmountText => (Amount >= 0 ? "+" : "−") + Money.Format(Math.Abs(Amount), Currency);
     public string KindText => Kind switch
@@ -173,19 +200,33 @@ public class PlanningService(Database db)
         string Detail(int accountId, int categoryId) =>
             categories.TryGetValue(categoryId, out var c) ? $"{AccName(accountId)} · {c}" : AccName(accountId);
 
+        // Ocurrencias pospuestas: clave de la fecha original → nueva fecha.
+        var postponed = (await db.GetAllAsync<PostponedOccurrence>())
+            .GroupBy(p => Key(p.Kind, p.ItemId, p.Date.Date))
+            .ToDictionary(g => g.Key, g => g.Last());
+
         // Ingresos y gastos recurrentes
         void AddRecurring(RecurringItem item, int sign)
         {
-            foreach (var d in RecurrenceCalculator.Occurrences(item, from, to))
+            var kind = item.KindOf();
+            // Fechas originales en el rango que no se pospusieron + pospuestas cuya nueva fecha cae en el rango.
+            var dates = RecurrenceCalculator.Occurrences(item, from, to)
+                .Where(d => !postponed.ContainsKey(Key(kind, item.Id, d)))
+                .Select(d => (Date: d, Original: d))
+                .Concat(postponed.Values
+                    .Where(p => item.IsActive && p.Kind == kind && p.ItemId == item.Id && p.NewDate.Date >= from && p.NewDate.Date <= to)
+                    .Select(p => (Date: p.NewDate.Date, Original: p.Date.Date)));
+
+            foreach (var (d, original) in dates)
             {
-                if (handled.Contains(Key(item.KindOf(), item.Id, d))) continue;
+                if (handled.Contains(Key(kind, item.Id, original))) continue;
                 var cardId = item is RecurringExpense { CreditCardId: > 0 } re && cards.ContainsKey(re.CreditCardId) ? re.CreditCardId : 0;
                 var detail = cardId != 0
                     ? (categories.TryGetValue(item.CategoryId, out var cn) ? $"{cards[cardId]} · {cn}" : cards[cardId].ToString())
                     : Detail(item.AccountId, item.CategoryId);
                 items.Add(new ScheduledItem
                 {
-                    Kind = item.KindOf(), ItemId = item.Id, Date = d, Concept = item.Name,
+                    Kind = kind, ItemId = item.Id, Date = d, OccurrenceDate = original, Concept = item.Name,
                     Detail = detail, Currency = item.Currency,
                     Amount = sign * item.Amount, AccountId = item.AccountId, CategoryId = item.CategoryId,
                     ReminderDaysBefore = item.ReminderDaysBefore, CreditCardId = cardId, AutoConfirm = item.AutoConfirm
@@ -433,7 +474,7 @@ public class PlanningService(Database db)
             IsConfirmed = true,
             RecurringKind = item.Kind,
             RecurringId = item.ItemId,
-            OccurrenceDate = item.Date.Date
+            OccurrenceDate = item.OccurrenceDate.Date
         };
         switch (item.Kind)
         {
@@ -490,7 +531,7 @@ public class PlanningService(Database db)
         CategoryId = item.CategoryId,
         RecurringKind = item.Kind,
         RecurringId = item.ItemId,
-        OccurrenceDate = item.Date.Date
+        OccurrenceDate = item.OccurrenceDate.Date
     };
 
     public async Task SkipAsync(ScheduledItem item)
@@ -501,6 +542,33 @@ public class PlanningService(Database db)
             if (m is not null) await db.DeleteMovementAsync(m);
             return;
         }
-        await db.SaveAsync(new SkippedOccurrence { Kind = item.Kind, ItemId = item.ItemId, Date = item.Date.Date });
+        await db.SaveAsync(new SkippedOccurrence { Kind = item.Kind, ItemId = item.ItemId, Date = item.OccurrenceDate.Date });
+    }
+
+    /// <summary>
+    /// Mueve una ocurrencia recurrente a <paramref name="newDate"/>. Si la nueva fecha es la
+    /// programada originalmente, se quita la posposición.
+    /// </summary>
+    public async Task PostponeAsync(ScheduledItem item, DateTime newDate)
+    {
+        if (item.MovementId != 0 || item.Kind is not (RecurringKind.Income or RecurringKind.Expense))
+            throw new InvalidOperationException("Solo se pueden posponer ingresos o gastos recurrentes.");
+
+        var original = item.OccurrenceDate.Date;
+        var existing = (await db.GetAllAsync<PostponedOccurrence>())
+            .Where(p => p.Kind == item.Kind && p.ItemId == item.ItemId && p.Date.Date == original)
+            .ToList();
+        var record = existing.FirstOrDefault();
+        foreach (var dup in existing.Skip(1))
+            await db.DeleteAsync(dup);
+
+        if (newDate.Date == original)
+        {
+            if (record is not null) await db.DeleteAsync(record);
+            return;
+        }
+        record ??= new PostponedOccurrence { Kind = item.Kind, ItemId = item.ItemId, Date = original };
+        record.NewDate = newDate.Date;
+        await db.SaveAsync(record);
     }
 }

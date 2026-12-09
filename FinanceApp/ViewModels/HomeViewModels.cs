@@ -179,6 +179,77 @@ public partial class DashboardViewModel(PlanningService planning, Database db) :
         await Refresh();
     }
 
+    /// <summary>Registra hoy un ingreso que estaba programado para más adelante (queda como adelantado).</summary>
+    [RelayCommand]
+    private async Task ReceiveEarly(ScheduledItem? item)
+    {
+        if (item is null || !item.CanReceiveEarly) return;
+        if (!await ConfirmAsync($"¿Registrar \"{item.Concept}\" ({Money.Format(Math.Abs(item.Amount), item.Currency)}) como recibido hoy?\n\n"
+                                + $"Estaba programado para el {Money.ShortDate(item.OccurrenceDate)}; quedará marcado como adelantado.",
+                "Recibir adelantado"))
+            return;
+        await Confirm(item);
+    }
+
+    /// <summary>Mueve un ingreso a una fecha posterior para confirmarlo cuando llegue (queda como atrasado).</summary>
+    [RelayCommand]
+    private async Task Postpone(ScheduledItem? item)
+    {
+        if (item is null || !item.CanPostpone) return;
+
+        var today = DateTime.Today;
+        var baseDate = item.Date.Date > today ? item.Date.Date : today;
+        var options = new List<(string Label, DateTime? Date)>();
+        foreach (var (days, text) in new[] { (1, "1 día"), (3, "3 días"), (7, "1 semana"), (14, "2 semanas") })
+        {
+            var d = baseDate.AddDays(days);
+            options.Add(($"{text} · {Money.Date(d)}", d));
+        }
+        const string other = "Otra fecha…";
+        var restore = $"Volver a la fecha programada ({Money.ShortDate(item.OccurrenceDate)})";
+        options.Add((other, null));
+        if (item.IsPostponed) options.Add((restore, item.OccurrenceDate.Date));
+
+        var choice = await ChooseAsync($"¿Para cuándo espera \"{item.Concept}\"?", options.Select(o => o.Label).ToArray());
+        if (choice is null || choice == "Cancelar") return;
+
+        DateTime newDate;
+        if (choice == other)
+        {
+            var text = await PromptAsync("Posponer", "Nueva fecha (dd/mm/aaaa):", Money.ShortDate(baseDate.AddDays(1)));
+            if (string.IsNullOrWhiteSpace(text)) return;
+            if (!DateTime.TryParseExact(text.Trim(), ["d/M/yyyy", "dd/MM/yyyy", "d/M/yy"],
+                    System.Globalization.CultureInfo.GetCultureInfo("es-DO"), System.Globalization.DateTimeStyles.None, out newDate))
+            {
+                await AlertAsync("La fecha no es válida. Use el formato dd/mm/aaaa.");
+                return;
+            }
+            if (newDate.Date < today && newDate.Date != item.OccurrenceDate.Date)
+            {
+                await AlertAsync("La nueva fecha no puede ser anterior a hoy.");
+                return;
+            }
+        }
+        else
+        {
+            var picked = options.FirstOrDefault(o => o.Label == choice);
+            if (picked.Date is not { } d) return;
+            newDate = d;
+        }
+
+        try
+        {
+            await planning.PostponeAsync(item, newDate);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            await AlertAsync(ex.Message, "Error");
+            return;
+        }
+        await Refresh();
+    }
+
     [RelayCommand]
     private Task Open(ScheduledItem? item) => item is null
         ? Task.CompletedTask

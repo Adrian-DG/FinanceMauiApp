@@ -36,6 +36,7 @@ public class Database
             await conn.CreateTableAsync<Category>();
             await conn.CreateTableAsync<AccountMovement>();
             await conn.CreateTableAsync<SkippedOccurrence>();
+            await conn.CreateTableAsync<PostponedOccurrence>();
             await conn.CreateTableAsync<CreditCard>();
             await conn.CreateTableAsync<CardTransaction>();
             await conn.CreateTableAsync<Loan>();

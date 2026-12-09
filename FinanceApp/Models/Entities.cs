@@ -171,6 +171,29 @@ public class SkippedOccurrence : EntityBase
     public DateTime Date { get; set; }
 }
 
+/// <summary>Ocurrencia movida a otra fecha (p. ej. un ingreso que llegará después de lo programado).</summary>
+[Table("PostponedOccurrences")]
+public class PostponedOccurrence : EntityBase
+{
+    public RecurringKind Kind { get; set; }
+    public int ItemId { get; set; }
+    /// <summary>Fecha programada original (identifica la ocurrencia).</summary>
+    public DateTime Date { get; set; }
+    /// <summary>Nueva fecha esperada.</summary>
+    public DateTime NewDate { get; set; }
+}
+
+/// <summary>Puntualidad de un movimiento respecto a la fecha programada de su ocurrencia.</summary>
+public static class Timing
+{
+    /// <summary>"Adelantado", "Atrasado" o vacío si coincide o no viene de algo programado.</summary>
+    public static string Text(DateTime actual, DateTime? scheduled) =>
+        scheduled is not { } s ? string.Empty
+        : actual.Date < s.Date ? "Adelantado"
+        : actual.Date > s.Date ? "Atrasado"
+        : string.Empty;
+}
+
 [Table("CreditCards")]
 public class CreditCard : EntityBase
 {

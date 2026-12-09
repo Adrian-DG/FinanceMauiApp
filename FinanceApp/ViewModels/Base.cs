@@ -45,6 +45,13 @@ public abstract partial class BaseViewModel : ObservableObject, ILoadable
         finally { DialogLock.Release(); }
     }
 
+    protected static async Task<string?> PromptAsync(string title, string message, string initialValue = "")
+    {
+        await DialogLock.WaitAsync();
+        try { return await CurrentPage.DisplayPromptAsync(title, message, "Aceptar", "Cancelar", initialValue: initialValue); }
+        finally { DialogLock.Release(); }
+    }
+
     protected static Task GoBackAsync() => Shell.Current.GoToAsync("..");
 
     protected static Task GoToAsync(string route) => Shell.Current.GoToAsync(route);
