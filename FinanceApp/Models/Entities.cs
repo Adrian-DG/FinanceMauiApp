@@ -525,6 +525,48 @@ public class InvestmentEntry : EntityBase
     public int MovementId { get; set; }
 }
 
+/// <summary>Límite mensual de gasto para una categoría (incluye sus subcategorías).</summary>
+[Table("Budgets")]
+public class Budget : EntityBase
+{
+    [Indexed]
+    public int CategoryId { get; set; }
+    /// <summary>Monto máximo por mes calendario.</summary>
+    public decimal Amount { get; set; }
+    /// <summary>Moneda del límite; los gastos en otra moneda se convierten con la tasa del dólar.</summary>
+    public Currency Currency { get; set; }
+    public bool IsActive { get; set; } = true;
+    /// <summary>Avisar al llegar al 80 % y al 100 % del límite.</summary>
+    public bool AlertsEnabled { get; set; } = true;
+}
+
+/// <summary>Meta de ahorro: viaje, fondo de emergencia, inicial de una casa…</summary>
+[Table("SavingsGoals")]
+public class SavingsGoal : EntityBase
+{
+    [NotNull]
+    public string Name { get; set; } = string.Empty;
+    public decimal TargetAmount { get; set; }
+    public Currency Currency { get; set; }
+    /// <summary>Fecha en que se quiere lograr (opcional).</summary>
+    public DateTime? TargetDate { get; set; }
+    /// <summary>Fecha desde la que se mide el avance esperado.</summary>
+    public DateTime StartDate { get; set; } = DateTime.Today;
+    /// <summary>Lo ahorrado al crear la meta (para medir si va en camino).</summary>
+    public decimal StartAmount { get; set; }
+
+    /// <summary>Cuenta cuyo saldo es lo ahorrado (0 = no vinculada).</summary>
+    public int AccountId { get; set; }
+    /// <summary>Inversión cuyo valor es lo ahorrado (0 = no vinculada).</summary>
+    public int InvestmentId { get; set; }
+    /// <summary>Lo ahorrado, cuando no está vinculada a una cuenta ni a una inversión.</summary>
+    public decimal ManualSaved { get; set; }
+
+    /// <summary>Es el fondo de emergencia (se usa en Salud financiera).</summary>
+    public bool IsEmergencyFund { get; set; }
+    public string? Notes { get; set; }
+}
+
 [Table("Holidays")]
 public class Holiday : EntityBase
 {

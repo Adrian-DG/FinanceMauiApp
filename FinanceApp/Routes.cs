@@ -36,4 +36,8 @@ public static class Routes
     public const string InvestmentDetail = "investmentdetail";
     public const string InvestmentEdit = "investmentedit";
     public const string InvestmentEntryEdit = "investmententry";
+    public const string Budgets = "budgets";
+    public const string BudgetEdit = "budgetedit";
+    public const string Goals = "goals";
+    public const string GoalEdit = "goaledit";
 }

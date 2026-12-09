@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.GoalsPage"
+                x:DataType="vm:GoalsViewModel"
+                Title="{Binding Title}">
+
+    <Grid RowDefinitions="*,Auto">
+        <RefreshView Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsBusy}">
+            <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="12,12,12,0">
+                <CollectionView.EmptyView>
+                    <Label Text="No hay metas. Cree una para su fondo de emergencia, un viaje o el inicial de una casa, y la app le dirá cuánto ahorrar al mes para lograrla."
+                           Style="{StaticResource Muted}" HorizontalTextAlignment="Center" Margin="24,48" />
+                </CollectionView.EmptyView>
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="8" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.Footer>
+                    <BoxView HeightRequest="8" Color="Transparent" />
+                </CollectionView.Footer>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:GoalRow">
+                        <Border Style="{StaticResource Card}" Padding="14,12">
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:GoalsViewModel}}, Path=OpenCommand, x:DataType=vm:GoalsViewModel}"
+                                                      CommandParameter="{Binding .}" />
+                            </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <Label Text="{Binding Title}" Style="{StaticResource Strong}" />
+                                    <Border Grid.Column="1" Style="{StaticResource Badge}" IsVisible="{Binding HasState}">
+                                        <Label Text="{Binding StateText}" Style="{StaticResource BadgeText}" />
+                                    </Border>
+                                </Grid>
+                                <ProgressBar Progress="{Binding Progress}" ProgressColor="{Binding BarColor}" />
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <Label Text="{Binding SavedText}" Style="{StaticResource Muted}" />
+                                    <Label Grid.Column="1" Text="{Binding PercentText}" Style="{StaticResource Strong}" />
+                                </Grid>
+                                <Label Text="{Binding Detail}" FontSize="13" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+        </RefreshView>
+
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="+ Nueva meta" Command="{Binding AddCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
+</views:BasePage>

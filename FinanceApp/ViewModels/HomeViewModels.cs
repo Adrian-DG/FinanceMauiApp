@@ -7,7 +7,7 @@ using FinanceApp.Services;
 namespace FinanceApp.ViewModels;
 
 /// <summary>Inicio: disponible estimado para gastar, pendientes por confirmar y próximos pagos.</summary>
-public partial class DashboardViewModel(PlanningService planning, Database db, BackupService backups) : BaseViewModel
+public partial class DashboardViewModel(PlanningService planning, Database db, BackupService backups, BudgetService budgets) : BaseViewModel
 {
     private const int HorizonEndOfMonth = 0, Horizon15 = 1, Horizon30 = 2, HorizonNextMonth = 3, HorizonPayday = 4;
 
@@ -22,6 +22,11 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
 
     public ObservableCollection<ScheduledItem> Overdue { get; } = [];
     public ObservableCollection<ScheduledItem> Upcoming { get; } = [];
+    public ObservableCollection<BudgetRow> Budgets { get; } = [];
+    public ObservableCollection<GoalRow> Goals { get; } = [];
+
+    [ObservableProperty] public partial bool HasBudgets { get; set; }
+    [ObservableProperty] public partial bool HasGoals { get; set; }
 
     [ObservableProperty] public partial string AvailableText { get; set; } = "—";
     [ObservableProperty] public partial bool IsNegative { get; set; }
@@ -139,6 +144,16 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
             HasUpcoming = Upcoming.Count > 0;
             OverdueTitle = $"Por confirmar ({Overdue.Count})";
             IsEmpty = (await db.GetAllAsync<SavingsAccount>()).Count == 0;
+
+            // Las 3 categorías más cerca de su límite y las 2 metas más próximas sin lograr.
+            Budgets.Clear();
+            foreach (var s in (await budgets.GetBudgetsAsync()).Take(3))
+                Budgets.Add(new BudgetRow(s));
+            HasBudgets = Budgets.Count > 0;
+            Goals.Clear();
+            foreach (var g in (await budgets.GetGoalsAsync()).Where(g => !g.IsDone).Take(2))
+                Goals.Add(new GoalRow(g));
+            HasGoals = Goals.Count > 0;
         }
         catch (Exception ex)
         {
@@ -294,6 +309,12 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
 
     [RelayCommand]
     private Task AddAccount() => GoToAsync(Routes.AccountEdit);
+
+    [RelayCommand]
+    private Task OpenBudgets() => GoToAsync(Routes.Budgets);
+
+    [RelayCommand]
+    private Task OpenGoals() => GoToAsync(Routes.Goals);
 }
 
 public record MenuEntry(string Icon, string Title, string Subtitle, string Route);
@@ -303,6 +324,8 @@ public partial class MoreViewModel : BaseViewModel
     public IReadOnlyList<MenuEntry> Entries { get; } =
     [
         new("🩺", "Salud financiera", "Diagnóstico y recomendaciones", Routes.Health),
+        new("📊", "Presupuestos", "Límite mensual por categoría", Routes.Budgets),
+        new("🎯", "Metas de ahorro", "Viaje, emergencia, inicial de casa…", Routes.Goals),
         new("💰", "Ingresos recurrentes", "Salario, cobros fijos", Routes.Incomes),
         new("🧾", "Gastos recurrentes", "Servicios, alquiler, colegio", Routes.Expenses),
         new("📺", "Suscripciones", "Netflix, Spotify, iCloud…", Routes.Subscriptions),

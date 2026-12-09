@@ -76,6 +76,59 @@
                         </Grid>
                     </Border>
 
+                    <!-- Presupuestos del mes -->
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasBudgets}">
+                        <Label Text="Presupuestos del mes" Style="{StaticResource SectionTitle}" />
+                        <Button Grid.Column="1" Text="Ver todos" Command="{Binding OpenBudgetsCommand}" Style="{StaticResource SecondaryButton}" FontSize="12" MinimumHeightRequest="32" Padding="10,2" />
+                    </Grid>
+                    <Border Style="{StaticResource Card}" IsVisible="{Binding HasBudgets}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenBudgetsCommand}" />
+                        </Border.GestureRecognizers>
+                        <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Budgets}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:BudgetRow">
+                                    <VerticalStackLayout Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Label Text="{Binding Title}" />
+                                            <Label Grid.Column="1" Text="{Binding PercentText}" FontFamily="OpenSansSemibold" TextColor="{Binding BarColor}" />
+                                        </Grid>
+                                        <ProgressBar Progress="{Binding Progress}" ProgressColor="{Binding BarColor}" />
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Label Text="{Binding SpentText}" Style="{StaticResource Muted}" FontSize="12" />
+                                            <Label Grid.Column="1" Text="{Binding RemainingText}" Style="{StaticResource Muted}" FontSize="12" />
+                                        </Grid>
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </Border>
+
+                    <!-- Metas de ahorro -->
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasGoals}">
+                        <Label Text="Metas de ahorro" Style="{StaticResource SectionTitle}" />
+                        <Button Grid.Column="1" Text="Ver todas" Command="{Binding OpenGoalsCommand}" Style="{StaticResource SecondaryButton}" FontSize="12" MinimumHeightRequest="32" Padding="10,2" />
+                    </Grid>
+                    <Border Style="{StaticResource Card}" IsVisible="{Binding HasGoals}">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding OpenGoalsCommand}" />
+                        </Border.GestureRecognizers>
+                        <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Goals}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GoalRow">
+                                    <VerticalStackLayout Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Label Text="{Binding Title}" />
+                                            <Label Grid.Column="1" Text="{Binding PercentText}" FontFamily="OpenSansSemibold" />
+                                        </Grid>
+                                        <ProgressBar Progress="{Binding Progress}" ProgressColor="{Binding BarColor}" />
+                                        <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" />
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </Border>
+
                     <!-- Por confirmar -->
                     <Label Text="{Binding OverdueTitle}" Style="{StaticResource SectionTitle}" IsVisible="{Binding HasOverdue}" />
                     <Label Text="Gastos e ingresos de hoy o ya vencidos que aún no confirma. Confírmelos cuando se realicen." Style="{StaticResource Muted}" IsVisible="{Binding HasOverdue}" Margin="4,0" />

@@ -127,6 +127,8 @@ public class Database
             await conn.CreateTableAsync<Debt>();
             await conn.CreateTableAsync<Investment>();
             await conn.CreateTableAsync<InvestmentEntry>();
+            await conn.CreateTableAsync<Budget>();
+            await conn.CreateTableAsync<SavingsGoal>();
 
             await EnsureHolidaysAsync(conn);
 
@@ -347,6 +349,7 @@ public class Database
         {
             c.Execute("UPDATE AccountMovements SET InvestmentId = 0, InvestmentEntryId = 0 WHERE InvestmentId = ?", inv.Id);
             c.Execute("DELETE FROM InvestmentEntries WHERE InvestmentId = ?", inv.Id);
+            c.Execute("UPDATE SavingsGoals SET InvestmentId = 0 WHERE InvestmentId = ?", inv.Id);
             c.Delete(inv);
         });
         RaiseChanged();
@@ -364,6 +367,7 @@ public class Database
             c.Execute("UPDATE InvestmentEntries SET MovementId = 0 WHERE MovementId IN (SELECT Id FROM AccountMovements WHERE AccountId = ?)", account.Id);
             c.Execute("DELETE FROM AccountMovements WHERE AccountId = ?", account.Id);
             c.Execute("UPDATE AccountMovements SET ToAccountId = 0 WHERE ToAccountId = ?", account.Id);
+            c.Execute("UPDATE SavingsGoals SET AccountId = 0 WHERE AccountId = ?", account.Id);
             c.Delete(account);
         });
         RaiseChanged();
@@ -409,6 +413,7 @@ public class Database
                 c.Execute("UPDATE Incomes SET CategoryId = 0 WHERE CategoryId = ?", id);
                 c.Execute("UPDATE RecurringExpenses SET CategoryId = 0 WHERE CategoryId = ?", id);
                 c.Execute("UPDATE CardTransactions SET CategoryId = 0 WHERE CategoryId = ?", id);
+                c.Execute("DELETE FROM Budgets WHERE CategoryId = ?", id);
                 c.Delete<Category>(id);
             }
         });

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.GoalEditPage"
+                x:DataType="vm:GoalEditViewModel"
+                Title="{Binding Title}">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Card}" IsVisible="{Binding HasPreview}">
+                    <Label Text="{Binding Preview}" />
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Meta" Style="{StaticResource Strong}" />
+                        <Label Text="Nombre" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding Name}" Placeholder="Ej. Viaje, Fondo de emergencia, Inicial casa" />
+                        <Label Text="Monto a ahorrar" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding TargetAmount}" Keyboard="Numeric" Placeholder="0.00" />
+                        <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                            <Label Text="Tiene fecha objetivo" VerticalOptions="Center" />
+                            <Switch Grid.Column="1" IsToggled="{Binding HasTargetDate}" />
+                        </Grid>
+                        <DatePicker Date="{Binding TargetDate}" Format="dd/MM/yyyy" IsVisible="{Binding HasTargetDate}" />
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                            <Label Text="Es mi fondo de emergencia" VerticalOptions="Center" />
+                            <Switch Grid.Column="1" IsToggled="{Binding IsEmergencyFund}" />
+                        </Grid>
+                        <Label Text="Salud financiera mostrará su avance." Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="¿Dónde guarda este ahorro?" Style="{StaticResource Strong}" />
+                        <Picker Title="Origen de lo ahorrado" ItemsSource="{Binding LinkTypes}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedLink}" />
+
+                        <VerticalStackLayout IsVisible="{Binding ShowAccount}" Spacing="2">
+                            <Label Text="Cuenta" Style="{StaticResource FieldLabel}" />
+                            <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
+                            <Label Text="Lo ahorrado es el saldo actual de la cuenta." Style="{StaticResource Muted}" FontSize="12" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout IsVisible="{Binding ShowInvestment}" Spacing="2">
+                            <Label Text="Inversión" Style="{StaticResource FieldLabel}" />
+                            <Picker Title="Seleccione una inversión" ItemsSource="{Binding Investments}" ItemDisplayBinding="{Binding Display, x:DataType=vm:InvestmentChoice}" SelectedItem="{Binding SelectedInvestment}" />
+                            <Label Text="Lo ahorrado es el valor actual de la inversión." Style="{StaticResource Muted}" FontSize="12" />
+                        </VerticalStackLayout>
+
+                        <VerticalStackLayout IsVisible="{Binding ShowManual}" Spacing="2">
+                            <Label Text="Ahorrado hasta ahora" Style="{StaticResource FieldLabel}" />
+                            <Entry Text="{Binding ManualSaved}" Keyboard="Numeric" Placeholder="0.00" />
+                            <Button Text="+ Registrar aporte" Command="{Binding AddContributionCommand}" Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" />
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Notas (opcional)" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding Notes}" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
+</views:BasePage>

@@ -14,11 +14,13 @@ public class ReminderService
 {
     private const int MaxNotifications = 50; // iOS admite hasta 64 pendientes
     private readonly PlanningService _planning;
+    private readonly BudgetService _budgets;
     private CancellationTokenSource? _debounce;
 
-    public ReminderService(Database db, PlanningService planning)
+    public ReminderService(Database db, PlanningService planning, BudgetService budgets)
     {
         _planning = planning;
+        _budgets = budgets;
         db.Changed += () => _ = RescheduleSoonAsync();
     }
 
@@ -103,6 +105,20 @@ public class ReminderService
                 Title = $"{verb} {whenText}",
                 Description = $"{item.Concept}: {Money.Format(Math.Abs(item.Amount), item.Currency)}",
                 Schedule = new NotificationRequestSchedule { NotifyTime = when }
+            });
+        }
+
+        // Presupuestos que llegaron al 80 % o al 100 % (aviso inmediato, una vez por nivel y mes).
+        foreach (var s in await _budgets.TakeNewAlertsAsync())
+        {
+            var over = s.Level == BudgetLevel.Over;
+            await center.Show(new NotificationRequest
+            {
+                NotificationId = 5000 + s.Budget.Id,
+                Title = over ? $"Presupuesto agotado: {s.CategoryName}" : $"Presupuesto al {s.Ratio * 100:0} %: {s.CategoryName}",
+                Description = over
+                    ? $"Gastó {Money.Format(s.Spent, s.Budget.Currency)} de {Money.Format(s.Limit, s.Budget.Currency)} este mes."
+                    : $"Le quedan {Money.Format(s.Remaining, s.Budget.Currency)} de {Money.Format(s.Limit, s.Budget.Currency)} este mes."
             });
         }
 #else

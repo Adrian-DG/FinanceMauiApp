@@ -198,6 +198,34 @@ public partial class SecurityViewModel(AppLockService appLock, BiometricService 
     [ObservableProperty] public partial string BiometricLabel { get; set; } = string.Empty;
     [ObservableProperty] public partial string BiometricHint { get; set; } = string.Empty;
 
+    public IReadOnlyList<Models.PickerOption> RelockOptions { get; } =
+    [
+        new(0, "De inmediato"),
+        new(1, "Después de 1 minuto"),
+        new(5, "Después de 5 minutos"),
+        new(15, "Después de 15 minutos")
+    ];
+    [ObservableProperty] public partial Models.PickerOption? SelectedRelock { get; set; }
+    [ObservableProperty] public partial bool HideContent { get; set; }
+    public bool IsAndroid => DeviceInfo.Platform == DevicePlatform.Android;
+
+    partial void OnSelectedRelockChanged(Models.PickerOption? value)
+    {
+        if (_loading || value is null) return;
+        AppLockService.RelockMinutes = value.Value;
+        StatusText = EnabledStatus();
+    }
+
+    partial void OnHideContentChanged(bool value)
+    {
+        if (!_loading) AppLockService.HideContent = value;
+    }
+
+    private string EnabledStatus() =>
+        $"La app pide usuario y clave al abrirse y al volver "
+        + (AppLockService.RelockMinutes == 0 ? "del segundo plano." : $"después de {AppLockService.RelockMinutes} minuto{(AppLockService.RelockMinutes == 1 ? "" : "s")} en segundo plano.")
+        + $" Usuario: {appLock.UserName}";
+
     private bool _loading;
 
     partial void OnIsEnabledChanged(bool value) => OnPropertyChanged(nameof(IsDisabled));
@@ -210,10 +238,12 @@ public partial class SecurityViewModel(AppLockService appLock, BiometricService 
         {
             IsEnabled = appLock.IsEnabled;
             StatusText = IsEnabled
-                ? $"La app pide usuario y clave al abrirse y al volver después de {AppLockService.RelockAfter.TotalMinutes:0} minuto en segundo plano. Usuario: {appLock.UserName}"
+                ? EnabledStatus()
                 : "La app se abre sin pedir clave. Active la protección para que solo usted pueda ver sus finanzas.";
             BiometricAvailable = await biometric.IsAvailableAsync();
             BiometricEnabled = appLock.BiometricEnabled;
+            SelectedRelock = RelockOptions.FirstOrDefault(o => o.Value == AppLockService.RelockMinutes) ?? RelockOptions[1];
+            HideContent = AppLockService.HideContent;
             BiometricLabel = $"Desbloquear con {biometric.DisplayName}";
             BiometricHint = BiometricAvailable
                 ? $"Podrá entrar con {biometric.DisplayName}; la clave sigue funcionando por si falla."

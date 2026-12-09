@@ -3,6 +3,7 @@
                 xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
                 xmlns:views="clr-namespace:FinanceApp.Views"
                 xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
                 x:Class="FinanceApp.Views.SecurityPage"
                 x:DataType="vm:SecurityViewModel"
                 Title="{Binding Title}">
@@ -33,6 +34,19 @@
                         <Switch Grid.Column="1" IsToggled="{Binding BiometricEnabled}" IsEnabled="{Binding BiometricAvailable}" />
                     </Grid>
                     <Label Text="{Binding BiometricHint}" Style="{StaticResource Muted}" FontSize="12" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Cuándo volver a bloquear y privacidad -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding IsEnabled}">
+                <VerticalStackLayout Spacing="4">
+                    <Label Text="Volver a pedir la clave al regresar a la app" Style="{StaticResource Strong}" />
+                    <Picker Title="Cuándo bloquear" ItemsSource="{Binding RelockOptions}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedRelock}" />
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" IsVisible="{Binding IsAndroid}">
+                        <Label Text="Ocultar montos en apps recientes" Style="{StaticResource Strong}" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding HideContent}" />
+                    </Grid>
+                    <Label Text="La vista previa de la app en recientes se verá en blanco. También impide tomar capturas de pantalla dentro de la app." Style="{StaticResource Muted}" FontSize="12" IsVisible="{Binding IsAndroid}" />
                 </VerticalStackLayout>
             </Border>
 

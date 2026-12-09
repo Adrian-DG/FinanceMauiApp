@@ -25,8 +25,40 @@ public class AppLockService
     private const int FreeAttempts = 5;
     public const int MinPasswordLength = 6;
 
+    private const string KeyRelockMinutes = "Lock.RelockMinutes";
+    private const string KeyHideContent = "Lock.HideContent";
+
+    /// <summary>Minutos en segundo plano tras los que se vuelve a pedir la clave (0 = de inmediato).</summary>
+    public static int RelockMinutes
+    {
+        get => Preferences.Default.Get(KeyRelockMinutes, 1);
+        set => Preferences.Default.Set(KeyRelockMinutes, Math.Max(0, value));
+    }
+
     /// <summary>Tiempo en segundo plano tras el cual se vuelve a pedir la clave.</summary>
-    public static readonly TimeSpan RelockAfter = TimeSpan.FromMinutes(1);
+    public static TimeSpan RelockAfter => TimeSpan.FromMinutes(RelockMinutes);
+
+    /// <summary>Ocultar el contenido en la lista de apps recientes y bloquear capturas de pantalla (Android).</summary>
+    public static bool HideContent
+    {
+        get => Preferences.Default.Get(KeyHideContent, false);
+        set
+        {
+            Preferences.Default.Set(KeyHideContent, value);
+            ApplyHideContent();
+        }
+    }
+
+    /// <summary>Aplica <see cref="HideContent"/> a la ventana actual (FLAG_SECURE en Android; sin efecto en otras plataformas).</summary>
+    public static void ApplyHideContent()
+    {
+#if ANDROID
+        var window = Microsoft.Maui.ApplicationModel.Platform.CurrentActivity?.Window;
+        if (window is null) return;
+        if (HideContent) window.SetFlags(Android.Views.WindowManagerFlags.Secure, Android.Views.WindowManagerFlags.Secure);
+        else window.ClearFlags(Android.Views.WindowManagerFlags.Secure);
+#endif
+    }
 
     private DateTime? _sleptAt;
 

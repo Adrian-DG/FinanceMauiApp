@@ -75,6 +75,11 @@ public static class MauiProgram
         builder.Services.AddTransient<InvestmentDetailViewModel>().AddTransient<InvestmentDetailPage>();
         builder.Services.AddTransient<InvestmentEditViewModel>().AddTransient<InvestmentEditPage>();
         builder.Services.AddTransient<InvestmentEntryEditViewModel>().AddTransient<InvestmentEntryEditPage>();
+        builder.Services.AddSingleton<BudgetService>();
+        builder.Services.AddTransient<BudgetsViewModel>().AddTransient<BudgetsPage>();
+        builder.Services.AddTransient<BudgetEditViewModel>().AddTransient<BudgetEditPage>();
+        builder.Services.AddTransient<GoalsViewModel>().AddTransient<GoalsPage>();
+        builder.Services.AddTransient<GoalEditViewModel>().AddTransient<GoalEditPage>();
 
 #if DEBUG
         builder.Logging.AddDebug();

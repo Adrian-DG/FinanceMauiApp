@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                xmlns:models="clr-namespace:FinanceApp.Models"
+                x:Class="FinanceApp.Views.BudgetEditPage"
+                x:DataType="vm:BudgetEditViewModel"
+                Title="{Binding Title}">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="640">
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="2">
+                        <Label Text="Categoría" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="Categoría" ItemsSource="{Binding Categories.Parents}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedParent}" />
+                        <Label Text="Subcategoría (opcional)" Style="{StaticResource FieldLabel}" IsVisible="{Binding Categories.HasChildren}" />
+                        <Picker Title="Subcategoría" ItemsSource="{Binding Categories.Children}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding Categories.SelectedChild}" IsVisible="{Binding Categories.HasChildren}" />
+                        <Label Text="Si elige solo la categoría principal, cuentan también todas sus subcategorías." Style="{StaticResource Muted}" FontSize="12" />
+
+                        <Label Text="Monto máximo por mes" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding Amount}" Keyboard="Numeric" Placeholder="0.00" />
+                        <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
+                        <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
+                        <Label Text="Los gastos en la otra moneda se convierten con la tasa del dólar de Ajustes." Style="{StaticResource Muted}" FontSize="12" />
+
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                            <Label Text="Avisarme al llegar al 80 % y al 100 %" VerticalOptions="Center" />
+                            <Switch Grid.Column="1" IsToggled="{Binding AlertsEnabled}" />
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Text="Activo" VerticalOptions="Center" />
+                            <Switch Grid.Column="1" IsToggled="{Binding IsActive}" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Button Text="Eliminar" Command="{Binding DeleteCommand}" IsVisible="{Binding IsExisting}" Style="{StaticResource DangerButton}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
+            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+        </Border>
+    </Grid>
+</views:BasePage>

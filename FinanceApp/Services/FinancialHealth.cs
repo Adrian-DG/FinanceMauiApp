@@ -191,7 +191,7 @@ public static class HealthCalculator
 // ====================================================================== Servicio
 
 /// <summary>Reúne los datos de la app y arma el diagnóstico de salud financiera.</summary>
-public class FinancialHealthService(Database db, PlanningService planning)
+public class FinancialHealthService(Database db, PlanningService planning, BudgetService budgets)
 {
     private const int HistoryMonths = 3;
 
@@ -370,6 +370,16 @@ public class FinancialHealthService(Database db, PlanningService planning)
             emergencyFacts.Add($"Cuentas: {F(cash)}" + (liquidInvestments > 0 ? $" · inversiones líquidas: {F(liquidInvestments)}" : ""));
             if (cardPending > 0) emergencyFacts.Add($"Menos lo pendiente de tarjetas: −{F(cardPending)}");
             emergencyFacts.Add($"Meta: 3 meses ({F(monthlyNeed * 3)}) · ideal 6 meses ({F(monthlyNeed * 6)})");
+            if ((await budgets.GetGoalsAsync()).FirstOrDefault(g => g.Goal.IsEmergencyFund) is { } goal)
+            {
+                var c = goal.Goal.Currency;
+                var goalMonths = Dop(goal.Target, c) / monthlyNeed;
+                emergencyFacts.Add($"Su meta \"{goal.Goal.Name}\": {Money.Format(goal.Saved, c)} de {Money.Format(goal.Target, c)} ({goal.Ratio * 100:0} %)"
+                                   + $" · equivale a {goalMonths:0.#} meses de gastos");
+                if (goalMonths < 3)
+                    emergencyInsights.Add(new(HealthLevel.Warning, "Su meta de emergencia es baja",
+                        $"Cubre menos de 3 meses de gastos. Considere subirla a {F(monthlyNeed * 3)} o más."));
+            }
 
             if (months < 1)
                 emergencyInsights.Add(new(HealthLevel.Alert, "Sin colchón para imprevistos",
