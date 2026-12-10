@@ -138,10 +138,12 @@ public class DebtPlannerService(Database db, PlanningService planning)
             var balance = LoanCalculator.CurrentBalance(schedule, loan);
             if (balance <= 0) continue;
             var payment = LoanCalculator.CurrentPayment(schedule, loan) * (loan.Frequency == LoanFrequency.SemiMonthly ? 2 : 1);
+            // Tasa vigente: la de la próxima cuota pendiente (cambia en préstamos de tasa variable).
+            var rate = schedule.FirstOrDefault(r => !r.IsPaid)?.AnnualRate ?? loan.AnnualRate;
             result.Add(new DebtInput
             {
                 Kind = DebtKind.Loan, Id = loan.Id, Currency = loan.Currency, Name = loan.Name,
-                Balance = balance, AnnualRate = loan.AnnualRate, MinPayment = payment
+                Balance = balance, AnnualRate = rate, MinPayment = payment
             });
         }
 

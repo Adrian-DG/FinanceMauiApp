@@ -57,33 +57,84 @@ public class Database
     public async Task RestoreFromAsync(string source)
     {
         if (ValidateBackup(source) is { } error) throw new InvalidOperationException(error);
+
+        // Copia de seguridad de lo actual: si algo falla a mitad, se vuelve a ella.
+        var safety = DatabasePath + ".antes-de-restaurar";
+        var hasSafety = false;
         await _initLock.WaitAsync();
         try
         {
-            // Copia de seguridad de lo actual por si algo falla a mitad.
-            var safety = DatabasePath + ".antes-de-restaurar";
+            if (File.Exists(safety)) File.Delete(safety);
             if (_connection is not null)
             {
-                try
-                {
-                    if (File.Exists(safety)) File.Delete(safety);
-                    await _connection.ExecuteAsync($"VACUUM INTO '{safety.Replace("'", "''")}'");
-                }
-                catch (Exception ex) { CrashLog.Write(ex); }
-                await _connection.CloseAsync();
-                _connection = null;
+                await _connection.ExecuteAsync($"VACUUM INTO '{safety.Replace("'", "''")}'");
+                hasSafety = true;
             }
-            SQLiteAsyncConnection.ResetPool();
-            foreach (var ext in new[] { "-wal", "-shm", "-journal" })
-                if (File.Exists(DatabasePath + ext)) File.Delete(DatabasePath + ext);
+            else if (File.Exists(DatabasePath))
+            {
+                File.Copy(DatabasePath, safety, overwrite: true);
+                hasSafety = true;
+            }
+            await CloseConnectionAsync();
             File.Copy(source, DatabasePath, overwrite: true);
+        }
+        catch
+        {
+            // La base actual sigue intacta salvo que la copia del respaldo se haya interrumpido.
+            if (hasSafety) await PutBackAsync(safety);
+            throw;
         }
         finally
         {
             _initLock.Release();
         }
-        await GetConnectionAsync(); // crea tablas/columnas nuevas si el respaldo es de una versión anterior
+
+        try
+        {
+            await GetConnectionAsync(); // crea tablas/columnas nuevas si el respaldo es de una versión anterior
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            await _initLock.WaitAsync();
+            try
+            {
+                if (hasSafety) await PutBackAsync(safety);
+            }
+            finally
+            {
+                _initLock.Release();
+            }
+            throw new InvalidOperationException("No se pudo abrir el respaldo. Se conservaron sus datos anteriores.", ex);
+        }
         RaiseChanged();
+    }
+
+    /// <summary>Cierra la conexión actual y borra los archivos auxiliares de SQLite. Llamar con <c>_initLock</c> tomado.</summary>
+    private async Task CloseConnectionAsync()
+    {
+        if (_connection is not null)
+        {
+            await _connection.CloseAsync();
+            _connection = null;
+        }
+        SQLiteAsyncConnection.ResetPool();
+        foreach (var ext in new[] { "-wal", "-shm", "-journal" })
+            if (File.Exists(DatabasePath + ext)) File.Delete(DatabasePath + ext);
+    }
+
+    /// <summary>Vuelve a poner la copia previa a la restauración. Llamar con <c>_initLock</c> tomado.</summary>
+    private async Task PutBackAsync(string safety)
+    {
+        try
+        {
+            await CloseConnectionAsync();
+            File.Copy(safety, DatabasePath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex); // la copia queda en .antes-de-restaurar para recuperarla a mano
+        }
     }
 
     /// <summary>Sin datos propios (recién instalada): no hay cuentas, tarjetas, préstamos ni ingresos.</summary>

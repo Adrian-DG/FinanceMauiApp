@@ -72,6 +72,19 @@ public static class CardCalculator
         return (CycleFor(card, prev.Year, prev.Month, cal), current);
     }
 
+    /// <summary>Fecha límite de pago del corte en que se factura un cargo hecho en <paramref name="chargeDate"/>.</summary>
+    public static DateTime PaymentDueFor(CreditCard card, DateTime chargeDate, BusinessCalendar cal)
+    {
+        var month = new DateTime(chargeDate.Year, chargeDate.Month, 1);
+        var cycle = CycleFor(card, month.Year, month.Month, cal);
+        if (cycle.Cutoff < chargeDate.Date)
+        {
+            var next = month.AddMonths(1);
+            cycle = CycleFor(card, next.Year, next.Month, cal);
+        }
+        return cycle.PaymentDue;
+    }
+
     /// <summary>Ciclos cuyo pago vence dentro del rango.</summary>
     public static IEnumerable<CardCycle> CyclesWithPaymentIn(CreditCard card, DateTime from, DateTime to, BusinessCalendar cal)
     {
@@ -148,6 +161,7 @@ public record InstallmentRow(int Number, DateTime Cutoff, decimal Payment, decim
 
 public record InstallmentStatus(CardInstallment Plan, IReadOnlyList<InstallmentRow> Rows, int Billed)
 {
+    public Currency Currency => Plan.Currency;
     public decimal Payment => Rows.Count > 0 ? Rows[0].Payment : 0;
     /// <summary>Capital aún no facturado: es lo que ocupa de la línea de cuotas.</summary>
     public decimal RemainingPrincipal => Billed == 0 ? Plan.Amount : Billed >= Rows.Count ? 0 : Rows[Billed - 1].Balance;
@@ -158,7 +172,7 @@ public record InstallmentStatus(CardInstallment Plan, IReadOnlyList<InstallmentR
     public bool IsFinished => Billed >= Rows.Count;
 }
 
-/// <summary>Línea de crédito para cuotas: límite y capital pendiente de facturar.</summary>
+/// <summary>Línea de crédito para cuotas (en RD$): límite y capital pendiente de facturar, con los dólares convertidos.</summary>
 public record InstallmentLine(decimal Limit, decimal Used)
 {
     public decimal Available => Limit - Used;
@@ -225,7 +239,7 @@ public static class InstallmentCalculator
                 CreditCardId = card.Id,
                 Date = r.Cutoff,
                 Amount = r.Payment,
-                Currency = Currency.DOP,
+                Currency = plan.Currency,
                 Type = TransactionType.Charge,
                 CategoryId = plan.CategoryId,
                 Description = $"{name} · cuota {r.Number}/{rows.Count}",
@@ -269,7 +283,7 @@ public static class RewardsCalculator
     {
         var since = card.RewardsBalanceDate?.Date ?? DateTime.MinValue;
         var earned = txs.Where(t => t.Date.Date > since).Sum(t => PointsFor(card, t))
-                   + plans.Where(p => p.PurchaseDate.Date > since).Sum(p => PointsFor(card, p.Amount, Currency.DOP));
+                   + plans.Where(p => p.PurchaseDate.Date > since).Sum(p => PointsFor(card, p.Amount, p.Currency));
         return new RewardsStatus(card.RewardsBalance, earned, card.RewardsRedeemed);
     }
 }
@@ -293,7 +307,7 @@ public record CardLedger(
         var status = CardCalculator.Status(card, txs, cal, day);
         var planStatus = plans.Select(p => InstallmentCalculator.Status(p, card, cal, day))
             .OrderBy(p => p.IsFinished).ThenByDescending(p => p.Plan.PurchaseDate).ToList();
-        var line = new InstallmentLine(card.InstallmentLimit, planStatus.Sum(p => p.RemainingPrincipal));
+        var line = new InstallmentLine(card.InstallmentLimit, planStatus.Sum(p => Money.ToDop(p.RemainingPrincipal, p.Currency)));
         return new CardLedger(status, txs, planStatus, line, RewardsCalculator.Status(card, stored, plans));
     }
 }

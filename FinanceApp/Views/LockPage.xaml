@@ -40,6 +40,17 @@
                 </VerticalStackLayout>
             </Border>
 
+            <!-- Código de recuperación nuevo (después de recuperar el acceso) -->
+            <Border Style="{StaticResource Card}" IsVisible="{Binding IsNewCodeMode}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Clave cambiada" Style="{StaticResource Strong}" />
+                    <Label Text="El código que usó ya no sirve. Este es su nuevo código de recuperación: anótelo y guárdelo en un lugar seguro. No se volverá a mostrar." Style="{StaticResource Muted}" />
+                    <Label Text="{Binding NewRecoveryCodeText}" FontSize="22" FontFamily="OpenSansSemibold" HorizontalOptions="Center" Margin="0,6" />
+                    <Button Text="Copiar código" Command="{Binding CopyNewCodeCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Text="Ya lo guardé, continuar" Command="{Binding ContinueAfterRecoveryCommand}" />
+                </VerticalStackLayout>
+            </Border>
+
             <Label Text="{Binding InfoText}" IsVisible="{Binding HasInfo}" Style="{StaticResource Muted}" HorizontalTextAlignment="Center" />
             <Label Text="{Binding ErrorText}" IsVisible="{Binding HasError}" HorizontalTextAlignment="Center" FontFamily="OpenSansSemibold"
                    TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />

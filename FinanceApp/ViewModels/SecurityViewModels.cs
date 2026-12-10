@@ -26,12 +26,17 @@ public partial class LockViewModel(AppLockService appLock, BiometricService biom
     [ObservableProperty] public partial bool IsBusy { get; set; }
 
     [ObservableProperty] public partial bool IsRecoveryMode { get; set; }
-    public bool IsLoginMode => !IsRecoveryMode;
+    public bool IsLoginMode => !IsRecoveryMode && !IsNewCodeMode;
+
+    /// <summary>Tras recuperar el acceso se muestra un código nuevo (el usado deja de servir).</summary>
+    [ObservableProperty] public partial bool IsNewCodeMode { get; set; }
+    [ObservableProperty] public partial string NewRecoveryCodeText { get; set; } = string.Empty;
     [ObservableProperty] public partial string RecoveryCode { get; set; } = string.Empty;
     [ObservableProperty] public partial string NewPassword { get; set; } = string.Empty;
     [ObservableProperty] public partial string ConfirmPassword { get; set; } = string.Empty;
 
     partial void OnIsRecoveryModeChanged(bool value) => OnPropertyChanged(nameof(IsLoginMode));
+    partial void OnIsNewCodeModeChanged(bool value) => OnPropertyChanged(nameof(IsLoginMode));
 
     /// <summary>Al aparecer: prepara la pantalla y, si está activada, pide la biometría una vez.</summary>
     public async Task AppearAsync()
@@ -116,6 +121,28 @@ public partial class LockViewModel(AppLockService appLock, BiometricService biom
         }
     }
 
+    [RelayCommand]
+    private async Task CopyNewCode()
+    {
+        try
+        {
+            await Clipboard.Default.SetTextAsync(NewRecoveryCodeText);
+            SetInfo("Código copiado. Guárdelo en un lugar seguro.");
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+        }
+    }
+
+    [RelayCommand]
+    private void ContinueAfterRecovery()
+    {
+        NewRecoveryCodeText = string.Empty;
+        IsNewCodeMode = false;
+        Unlock();
+    }
+
     private void Unlock()
     {
         Password = RecoveryCode = NewPassword = ConfirmPassword = string.Empty;
@@ -168,7 +195,13 @@ public partial class LockViewModel(AppLockService appLock, BiometricService biom
             }
             var newPassword = NewPassword;
             await Task.Run(() => appLock.ChangePassword(newPassword));
-            Unlock();
+            // El código usado queda invalidado: se genera otro y se muestra una sola vez.
+            NewRecoveryCodeText = appLock.NewRecoveryCode();
+            RecoveryCode = NewPassword = ConfirmPassword = string.Empty;
+            SetError(string.Empty);
+            SetInfo(string.Empty);
+            IsRecoveryMode = false;
+            IsNewCodeMode = true;
         }
         finally
         {

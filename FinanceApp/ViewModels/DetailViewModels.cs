@@ -27,11 +27,11 @@ public class InstallmentPlanRow(InstallmentStatus s)
     public int Id => s.Plan.Id;
     public string Title => string.IsNullOrWhiteSpace(s.Plan.Description) ? "Compra en cuotas" : s.Plan.Description;
     public string Detail => s.IsFinished
-        ? $"Completada · {s.Rows.Count} cuotas de {Money.Format(s.Payment, Currency.DOP)}"
+        ? $"Completada · {s.Rows.Count} cuotas de {Money.Format(s.Payment, s.Currency)}"
         : $"Cuota {s.Billed + 1} de {s.Rows.Count} el {Money.ShortDate(s.Next!.Cutoff)}"
           + (s.Plan.AnnualRate > 0 ? $" · {s.Plan.AnnualRate:0.##}%" : " · sin intereses");
-    public string Right => Money.Format(s.Payment, Currency.DOP) + "/mes";
-    public string RightDetail => s.IsFinished ? "✓" : "Restan " + Money.Format(s.RemainingToPay, Currency.DOP);
+    public string Right => Money.Format(s.Payment, s.Currency) + "/mes";
+    public string RightDetail => s.IsFinished ? "✓" : "Restan " + Money.Format(s.RemainingToPay, s.Currency);
 }
 
 public partial class CardDetailViewModel(Database db, PlanningService planning) : BaseViewModel, IQueryAttributable

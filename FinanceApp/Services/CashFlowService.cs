@@ -80,6 +80,7 @@ public class CashFlowService(Database db, PlanningService planning)
         var balances = await planning.GetBalancesAsync();
         var items = await planning.GetScheduledAsync(PlanningService.PendingSince, horizon);
         if (extra is not null) items.AddRange(extra);
+        items = await ShiftCardChargesAsync(items);
 
         var currencies = accounts.Select(a => a.Currency).Concat(items.Select(i => i.Currency)).Distinct().Order().ToList();
         if (currencies.Count == 0) currencies.Add(Currency.DOP);
@@ -88,5 +89,22 @@ public class CashFlowService(Database db, PlanningService planning)
                 accounts.Where(a => a.Currency == c).Sum(a => balances.GetValueOrDefault(a.Id)),
                 MinimumFor(c), items, today, horizon))
             .ToList();
+    }
+
+    /// <summary>
+    /// Un cargo programado a tarjeta (suscripción, gasto con tarjeta) no sale de la cuenta el día del cargo,
+    /// sino cuando se paga la tarjeta: se mueve a la fecha límite de pago del corte en que se factura.
+    /// </summary>
+    private async Task<List<ScheduledItem>> ShiftCardChargesAsync(List<ScheduledItem> items)
+    {
+        if (!items.Any(i => i.IsCardCharge)) return items;
+        var cards = (await db.GetAllAsync<CreditCard>()).ToDictionary(c => c.Id);
+        var cal = await planning.GetCalendarAsync();
+        return items.Select(i =>
+        {
+            if (!i.IsCardCharge || !cards.TryGetValue(i.CreditCardId, out var card)) return i;
+            var due = CardCalculator.PaymentDueFor(card, i.Date, cal);
+            return due == i.Date.Date ? i : i.WithDate(due);
+        }).ToList();
     }
 }

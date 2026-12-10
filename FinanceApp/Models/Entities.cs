@@ -351,6 +351,8 @@ public class CardInstallment : EntityBase
     public string Description { get; set; } = string.Empty;
     public DateTime PurchaseDate { get; set; } = DateTime.Today;
     public decimal Amount { get; set; }
+    /// <summary>Moneda de la compra (las cuotas se facturan en esta moneda). Por defecto pesos.</summary>
+    public Currency Currency { get; set; }
     public int Installments { get; set; } = 12;
     /// <summary>Tasa anual en % (0 = sin intereses).</summary>
     public decimal AnnualRate { get; set; }

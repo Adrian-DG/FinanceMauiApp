@@ -16,7 +16,9 @@
                         <Label Text="Compra" Style="{StaticResource Strong}" />
                         <Label Text="Descripción" Style="{StaticResource FieldLabel}" />
                         <Entry Text="{Binding Description}" Placeholder="Ej. Nevera, pasajes…" />
-                        <Label Text="Monto total (RD$)" Style="{StaticResource FieldLabel}" />
+                        <Label Text="Moneda" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCurrency}" />
+                        <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" IsVisible="{Binding ShowCurrency}" />
+                        <Label Text="{Binding AmountLabel}" Style="{StaticResource FieldLabel}" />
                         <Entry Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
                         <Label Text="Fecha de la compra" Style="{StaticResource FieldLabel}" />
                         <DatePicker Date="{Binding PurchaseDate}" Format="dd/MM/yyyy" />

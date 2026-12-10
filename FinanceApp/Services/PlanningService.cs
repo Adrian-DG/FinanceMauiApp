@@ -39,6 +39,15 @@ public class ScheduledItem
 
     public bool IsCardCharge => CreditCardId != 0 && Kind == RecurringKind.Expense;
 
+    /// <summary>Copia con otra fecha esperada (conserva la ocurrencia original).</summary>
+    public ScheduledItem WithDate(DateTime date) => new()
+    {
+        Kind = Kind, ItemId = ItemId, MovementId = MovementId, Date = date, OccurrenceDate = OccurrenceDate,
+        Concept = Concept, Detail = Detail, Currency = Currency, Amount = Amount, AccountId = AccountId,
+        CategoryId = CategoryId, ReminderDaysBefore = ReminderDaysBefore, CreditCardId = CreditCardId,
+        AutoConfirm = AutoConfirm, IsVariable = IsVariable
+    };
+
     public bool IsOverdue => Date.Date < DateTime.Today;
     public bool IsIncome => Amount >= 0;
     public bool IsManual => Kind == RecurringKind.None;
