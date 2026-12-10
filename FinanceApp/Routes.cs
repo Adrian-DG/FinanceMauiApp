@@ -42,4 +42,6 @@ public static class Routes
     public const string GoalEdit = "goaledit";
     public const string CashFlow = "cashflow";
     public const string DebtStrategy = "debtstrategy";
+    public const string Report = "report";
+    public const string NetWorth = "networth";
 }

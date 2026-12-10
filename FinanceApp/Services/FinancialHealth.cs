@@ -454,6 +454,18 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
             $"Patrimonio neto hoy: {Money.Format(netWorth, Currency.DOP)} (tiene {F(assets)} · debe {F(liabilities)})"
         };
         var future = new List<HealthInsight>();
+
+        // Crecimiento del patrimonio frente a la foto de hace 12 meses (historial de NetWorthService).
+        var history = (await db.GetAllAsync<NetWorthSnapshot>()).OrderBy(s => s.Month).ToList();
+        if (NetWorthService.Growth(history, netWorth, today) is { } growth)
+        {
+            var pct = growth.Percent is { } gp ? $" ({(gp >= 0 ? "+" : "−")}{Pct(Math.Abs(gp))})" : "";
+            futureFacts.Add($"Crecimiento del patrimonio en {growth.Months} meses: {(growth.Change >= 0 ? "+" : "−")}{F(Math.Abs(growth.Change))}{pct}");
+            if (growth.Change < 0)
+                future.Add(new(HealthLevel.Warning, "Su patrimonio bajó",
+                    $"Tiene {F(-growth.Change)} menos que hace {growth.Months} meses. Revise el reporte mensual para ver en qué se fue."));
+        }
+
         try
         {
             var p30 = await planning.ProjectAsync(today.AddDays(30));

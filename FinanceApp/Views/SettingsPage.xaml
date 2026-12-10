@@ -24,6 +24,10 @@
                                 <Label Text="Hora del recordatorio" VerticalOptions="Center" />
                                 <TimePicker Grid.Column="1" Time="{Binding ReminderTime}" Format="HH:00" />
                             </Grid>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Label Text="Aviso del reporte mensual (día 1)" VerticalOptions="Center" />
+                                <Switch Grid.Column="1" IsToggled="{Binding MonthlyReportEnabled}" />
+                            </Grid>
                             <Button Text="Guardar recordatorios" Command="{Binding SaveRemindersCommand}" />
                         </VerticalStackLayout>
                         <Label IsVisible="{Binding RemindersNotSupported}" Style="{StaticResource Muted}"

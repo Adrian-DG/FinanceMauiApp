@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<views:BasePage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+                xmlns:views="clr-namespace:FinanceApp.Views"
+                xmlns:vm="clr-namespace:FinanceApp.ViewModels"
+                x:Class="FinanceApp.Views.NetWorthPage"
+                x:DataType="vm:NetWorthViewModel"
+                Title="{Binding Title}">
+    <ContentPage.ToolbarItems>
+        <ToolbarItem Text="Recalcular historial" Order="Secondary" Command="{Binding RebuildCommand}" />
+    </ContentPage.ToolbarItems>
+
+    <RefreshView Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsBusy}">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,12,16,24" Spacing="12" MaximumWidthRequest="680">
+
+                <Border Style="{StaticResource HeroCard}">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Patrimonio neto hoy" TextColor="White" Opacity="0.85" />
+                        <Label Text="{Binding NetWorthText}" TextColor="White" FontFamily="OpenSansBold" FontSize="26" />
+                        <Label Text="{Binding GrowthText}" TextColor="White" Opacity="0.9" />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12" Margin="0,6,0,0">
+                            <VerticalStackLayout>
+                                <Label Text="Lo que tengo" TextColor="White" Opacity="0.85" FontSize="12" />
+                                <Label Text="{Binding AssetsText}" TextColor="White" FontFamily="OpenSansSemibold" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="1">
+                                <Label Text="Lo que debo" TextColor="White" Opacity="0.85" FontSize="12" />
+                                <Label Text="{Binding LiabilitiesText}" TextColor="White" FontFamily="OpenSansSemibold" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="8,12">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="Al cierre de cada mes" Style="{StaticResource Strong}" Margin="8,0" />
+                        <GraphicsView x:Name="ChartView" HeightRequest="200" />
+                    </VerticalStackLayout>
+                </Border>
+
+                <Label Text="Lo que tengo" Style="{StaticResource SectionTitle}" />
+                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Assets}">
+                    <BindableLayout.EmptyView>
+                        <Label Text="Sin cuentas ni inversiones con saldo." Style="{StaticResource Muted}" Margin="4,0" />
+                    </BindableLayout.EmptyView>
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NetWorthGroupRow">
+                            <Border Style="{StaticResource Card}" Padding="14,10">
+                                <VerticalStackLayout Spacing="2">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <Label Text="{Binding Name}" Style="{StaticResource Strong}" />
+                                        <Label Grid.Column="1" Text="{Binding AmountText}" Style="{StaticResource Strong}" TextColor="{StaticResource Positive}" />
+                                    </Grid>
+                                    <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+                <Label Text="Lo que debo" Style="{StaticResource SectionTitle}" />
+                <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Liabilities}">
+                    <BindableLayout.EmptyView>
+                        <Label Text="No tiene deudas registradas." Style="{StaticResource Muted}" Margin="4,0" />
+                    </BindableLayout.EmptyView>
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NetWorthGroupRow">
+                            <Border Style="{StaticResource Card}" Padding="14,10">
+                                <VerticalStackLayout Spacing="2">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <Label Text="{Binding Name}" Style="{StaticResource Strong}" />
+                                        <Label Grid.Column="1" Text="{Binding AmountText}" Style="{StaticResource Strong}" TextColor="{StaticResource Negative}" />
+                                    </Grid>
+                                    <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" />
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
+
+                <Label Text="Activos: saldos de cuentas, valor de inversiones y lo que le deben. Pasivos: saldo de tarjetas, préstamos y lo que debe. Los dólares se convierten con la tasa de Ajustes."
+                       Style="{StaticResource Muted}" FontSize="12" Margin="4,4,4,0" />
+                <Label Text="{Binding HistoryNote}" Style="{StaticResource Muted}" FontSize="12" Margin="4,0" />
+            </VerticalStackLayout>
+        </ScrollView>
+    </RefreshView>
+</views:BasePage>

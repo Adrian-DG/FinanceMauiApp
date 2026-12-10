@@ -180,6 +180,7 @@ public class Database
             await conn.CreateTableAsync<InvestmentEntry>();
             await conn.CreateTableAsync<Budget>();
             await conn.CreateTableAsync<SavingsGoal>();
+            await conn.CreateTableAsync<NetWorthSnapshot>();
 
             // Valores por defecto de columnas nuevas en registros que ya existían (ver DatabaseMigrations).
             var applied = await Task.Run(() =>

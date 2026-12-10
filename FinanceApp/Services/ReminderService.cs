@@ -40,6 +40,13 @@ public class ReminderService
     }
 
     /// <summary>Hora del día (0-23) a la que se envían los recordatorios.</summary>
+    /// <summary>Aviso el día 1 de cada mes para ver el reporte del mes anterior.</summary>
+    public static bool MonthlyReportEnabled
+    {
+        get => Preferences.Default.Get("Reminder.MonthlyReport", true);
+        set => Preferences.Default.Set("Reminder.MonthlyReport", value);
+    }
+
     public static int Hour
     {
         get => Preferences.Default.Get("ReminderHour", 9);
@@ -165,6 +172,20 @@ public class ReminderService
                         Description = "Registre el valor de su último estado de cuenta para ver la ganancia y la tasa real.",
                         Schedule = new NotificationRequestSchedule { NotifyTime = due.AddHours(Hour) }
                     });
+            }
+
+            // Cierre de mes: el día 1 a la hora de los recordatorios, aviso del reporte del mes anterior.
+            if (MonthlyReportEnabled)
+            {
+                var next = new DateTime(now.Year, now.Month, 1).AddMonths(1).AddHours(Hour);
+                var closed = next.AddMonths(-1);
+                await center.Show(new NotificationRequest
+                {
+                    NotificationId = 8000,
+                    Title = $"Su resumen de {closed.ToString("MMMM", System.Globalization.CultureInfo.GetCultureInfo("es-DO"))} está listo",
+                    Description = "Vea en qué se fue el dinero, cuánto ahorró y cómo van sus metas en Más › Reporte mensual.",
+                    Schedule = new NotificationRequestSchedule { NotifyTime = next }
+                });
             }
 
             // Presupuestos que llegaron al 80 % o al 100 % (aviso inmediato, una vez por nivel y mes).

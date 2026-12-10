@@ -38,6 +38,16 @@
                         </VerticalStackLayout>
                     </Border>
 
+                    <!-- Gasto total del período -->
+                    <Border Style="{StaticResource HeroCard}">
+                        <VerticalStackLayout Spacing="4">
+                            <Label Text="Gasto total del período" TextColor="White" Opacity="0.85" FontSize="14" />
+                            <Label Text="{Binding TotalSpendText}" TextColor="White" FontSize="34" FontFamily="OpenSansSemibold" />
+                            <Label Text="{Binding TotalSpendDetail}" TextColor="{StaticResource Accent}" FontFamily="OpenSansSemibold" />
+                            <Label Text="{Binding HorizonText}" TextColor="White" Opacity="0.75" FontSize="12" />
+                        </VerticalStackLayout>
+                    </Border>
+
                     <!-- Aviso de saldo bajo en los próximos 30 días -->
                     <Border Style="{StaticResource Card}" IsVisible="{Binding HasCashAlert}" BackgroundColor="{StaticResource WarningBg}" Stroke="{StaticResource Warning}">
                         <Border.GestureRecognizers>

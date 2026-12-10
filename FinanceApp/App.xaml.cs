@@ -54,6 +54,20 @@ public partial class App : Application
         await AutoConfirmAsync();
         await SetUpRemindersAsync();
         await _services.GetRequiredService<BackupService>().AutoBackupIfDueAsync();
+        await SnapshotNetWorthAsync();
+    }
+
+    /// <summary>Guarda la foto del patrimonio de los meses cerrados que falten (la del mes anterior, al cambiar de mes).</summary>
+    private async Task SnapshotNetWorthAsync()
+    {
+        try
+        {
+            await _services.GetRequiredService<NetWorthService>().EnsureSnapshotsAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+        }
     }
 
     protected override void OnSleep()
@@ -71,6 +85,7 @@ public partial class App : Application
         await AutoConfirmAsync();
         await SetUpRemindersAsync();
         await _services.GetRequiredService<BackupService>().AutoBackupIfDueAsync();
+        await SnapshotNetWorthAsync();
     }
 
     /// <summary>Registra los cargos/ingresos automáticos vencidos (antes de programar recordatorios).</summary>

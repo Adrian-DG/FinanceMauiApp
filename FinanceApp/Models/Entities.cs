@@ -587,6 +587,31 @@ public class SavingsGoal : EntityBase
     public string? Notes { get; set; }
 }
 
+/// <summary>Foto del patrimonio neto al cierre de un mes (montos en RD$, los dólares a la tasa de ese momento).</summary>
+[Table("NetWorthSnapshots")]
+public class NetWorthSnapshot : EntityBase
+{
+    /// <summary>Primer día del mes al que corresponde (la foto es al último día de ese mes).</summary>
+    [Indexed]
+    public DateTime Month { get; set; }
+    public decimal Accounts { get; set; }
+    public decimal Investments { get; set; }
+    /// <summary>Deudas "me deben".</summary>
+    public decimal Receivables { get; set; }
+    public decimal Cards { get; set; }
+    public decimal Loans { get; set; }
+    /// <summary>Deudas "yo debo".</summary>
+    public decimal Debts { get; set; }
+    public decimal UsdRate { get; set; }
+    /// <summary>Calculada después, a partir de los movimientos (no se tomó al cierre del mes).</summary>
+    public bool IsReconstructed { get; set; }
+    public DateTime CreatedAt { get; set; }
+
+    [Ignore] public decimal Assets => Accounts + Investments + Receivables;
+    [Ignore] public decimal Liabilities => Cards + Loans + Debts;
+    [Ignore] public decimal NetWorth => Assets - Liabilities;
+}
+
 [Table("Holidays")]
 public class Holiday : EntityBase
 {

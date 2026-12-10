@@ -45,6 +45,8 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
     [ObservableProperty] public partial string ExpensesText { get; set; } = string.Empty;
     [ObservableProperty] public partial string LoansText { get; set; } = string.Empty;
     [ObservableProperty] public partial string CardsText { get; set; } = string.Empty;
+    [ObservableProperty] public partial string TotalSpendText { get; set; } = "—";
+    [ObservableProperty] public partial string TotalSpendDetail { get; set; } = string.Empty;
     [ObservableProperty] public partial string CurrencyNote { get; set; } = string.Empty;
     [ObservableProperty] public partial bool HasCurrencyNote { get; set; }
     [ObservableProperty] public partial string OverdueTitle { get; set; } = string.Empty;
@@ -138,6 +140,13 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
             ExpensesText = "−" + F(Both(x => x.Expenses));
             LoansText = "−" + F(Both(x => x.Loans));
             CardsText = "−" + F(Both(x => x.Cards));
+
+            // Gasto total del período: gastos por pagar + préstamos y deudas + pagos de tarjetas.
+            var totalSpend = Both(x => x.Expenses) + Both(x => x.Loans) + Both(x => x.Cards);
+            TotalSpendText = F(totalSpend);
+            TotalSpendDetail = totalSpend > 0
+                ? $"≈ {F(totalSpend / days)} por día · gastos, préstamos y tarjetas"
+                : "Sin gastos pendientes en este período";
             HasCurrencyNote = p.Usd.Balance != 0 || p.Usd.Incomes != 0 || p.Usd.Expenses != 0 || p.Usd.Cards != 0 || p.Usd.Loans != 0;
             CurrencyNote = $"Incluye dólares: {Money.Format(p.Usd.Available, Currency.USD)} disponibles, convertidos a {F(Money.UsdRate)} por US$1. "
                          + $"En pesos: {F(p.Dop.Available)}.";
@@ -410,6 +419,7 @@ public partial class MoreViewModel : BaseViewModel
         new("Planificar",
         [
             new("🩺", "Salud financiera", "Diagnóstico y recomendaciones", Routes.Health),
+            new("🗓", "Reporte mensual", "Ingresos, gastos, ahorro e inversiones del mes", Routes.Report),
             new("📊", "Presupuestos", "Límite mensual por categoría", Routes.Budgets),
             new("🎯", "Metas de ahorro", "Viaje, emergencia, inicial de casa…", Routes.Goals),
             new("📉", "Flujo de caja", "Su saldo proyectado a 30, 60 y 90 días", Routes.CashFlow)
@@ -429,7 +439,8 @@ public partial class MoreViewModel : BaseViewModel
         ]),
         new("Patrimonio",
         [
-            new("📈", "Inversiones", "Fondos (AFI) y ahorro complementario", Routes.Investments)
+            new("📈", "Inversiones", "Fondos (AFI) y ahorro complementario", Routes.Investments),
+            new("🏠", "Patrimonio neto", "Lo que tengo menos lo que debo, mes a mes", Routes.NetWorth)
         ]),
         new("Configuración",
         [
@@ -457,6 +468,7 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
     [ObservableProperty] public partial string Year { get; set; } = DateTime.Today.Year.ToString();
     [ObservableProperty] public partial bool ShowPast { get; set; }
     [ObservableProperty] public partial bool RemindersEnabled { get; set; }
+    [ObservableProperty] public partial bool MonthlyReportEnabled { get; set; }
     [ObservableProperty] public partial TimeSpan ReminderTime { get; set; }
 
     public bool RemindersSupported => ReminderService.IsSupported;
@@ -480,6 +492,7 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
         Title = "Ajustes";
         UsdRate = Parse.Text(Money.UsdRate);
         RemindersEnabled = ReminderService.Enabled;
+        MonthlyReportEnabled = ReminderService.MonthlyReportEnabled;
         ReminderTime = TimeSpan.FromHours(ReminderService.Hour);
         var from = ShowPast ? DateTime.MinValue : DateTime.Today;
         var list = (await db.GetAllAsync<Holiday>()).Where(h => h.Date >= from).OrderBy(h => h.Date);
@@ -492,6 +505,7 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
     private async Task SaveReminders()
     {
         ReminderService.Enabled = RemindersEnabled;
+        ReminderService.MonthlyReportEnabled = MonthlyReportEnabled;
         ReminderService.Hour = ReminderTime.Hours;
         if (RemindersEnabled && !await reminders.RequestPermissionAsync())
         {
