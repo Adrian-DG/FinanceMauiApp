@@ -63,6 +63,28 @@ public abstract partial class BaseViewModel : ObservableObject, ILoadable
         finally { DialogLock.Release(); }
     }
 
+    /// <summary>
+    /// Botón "+" (Inicio y Movimientos): el mismo menú en toda la app, con lo más frecuente primero.
+    /// <paramref name="movementParameters"/> se pasan al formulario de movimiento (ej. la cuenta filtrada).
+    /// </summary>
+    protected static async Task QuickAddAsync(IDictionary<string, object>? movementParameters = null)
+    {
+        const string movement = "Movimiento (gasto, ingreso, retiro o transferencia)",
+            income = "Ingreso recurrente", expense = "Gasto recurrente",
+            sub = "Suscripción", debt = "Deuda";
+        var choice = await ChooseAsync("¿Qué desea registrar?", movement, income, expense, sub, debt);
+        switch (choice)
+        {
+            case movement:
+                await (movementParameters is null ? GoToAsync(Routes.MovementEdit) : GoToAsync(Routes.MovementEdit, movementParameters));
+                break;
+            case income: await GoToAsync(Routes.IncomeEdit); break;
+            case expense: await GoToAsync(Routes.ExpenseEdit); break;
+            case sub: await GoToAsync(Routes.SubscriptionEdit); break;
+            case debt: await GoToAsync(Routes.DebtEdit); break;
+        }
+    }
+
     protected static Task GoBackAsync() => Shell.Current.GoToAsync("..");
 
     protected static Task GoToAsync(string route) => Shell.Current.GoToAsync(route);
@@ -155,6 +177,47 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
 {
     private bool _loaded;
 
+    // ------------------------------------------------------------ Validación en línea
+
+    /// <summary>Mensaje del último intento de guardar inválido (vacío si es válido).</summary>
+    [ObservableProperty] public partial string ValidationMessage { get; set; } = string.Empty;
+    /// <summary>Propiedad del campo con el error (la vista lo resalta y muestra el mensaje debajo).</summary>
+    [ObservableProperty] public partial string? ErrorField { get; set; }
+    /// <summary>Mensaje en la barra de Guardar: cuando el error no corresponde a un campo visible en la vista.</summary>
+    [ObservableProperty] public partial bool ShowValidationBanner { get; set; }
+
+    private readonly HashSet<string> _fieldsInView = [];
+
+    /// <summary>La vista avisa qué campos puede resaltar (ver <c>FieldError.Name</c>).</summary>
+    public void RegisterField(string name) => _fieldsInView.Add(name);
+
+    /// <summary>Para usar en <see cref="Validate"/>: marca el campo con error y devuelve el mensaje.</summary>
+    protected string Fail(string field, string message)
+    {
+        ErrorField = field;
+        return message;
+    }
+
+    private void ClearValidation()
+    {
+        ErrorField = null;
+        ValidationMessage = string.Empty;
+        ShowValidationBanner = false;
+    }
+
+    private static readonly HashSet<string> ValidationProperties =
+        [nameof(ValidationMessage), nameof(ErrorField), nameof(ShowValidationBanner), nameof(IsBusy), nameof(Title)];
+
+    /// <summary>Al editar cualquier dato después de un error, el mensaje desaparece.</summary>
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (!_validating && ValidationMessage.Length > 0 && e.PropertyName is { } name && !ValidationProperties.Contains(name))
+            ClearValidation();
+    }
+
+    private bool _validating;
+
     public int Id { get; protected set; }
 
     public bool IsExisting => Id != 0;
@@ -182,8 +245,11 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
 
     protected abstract Task LoadItemAsync();
 
-    /// <summary>Devuelve un mensaje de error o null si es válido.</summary>
+    /// <summary>Devuelve un mensaje de error o null si es válido. Use <see cref="Fail"/> para señalar el campo.</summary>
     protected abstract string? Validate();
+
+    /// <summary>Mensaje breve tras guardar (se muestra como aviso temporal).</summary>
+    protected virtual string SavedMessage => IsExisting ? "Cambios guardados" : "Guardado";
 
     protected abstract Task SaveItemAsync();
 
@@ -202,16 +268,30 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
     [RelayCommand]
     private async Task Save()
     {
-        var error = Validate();
+        _validating = true;
+        string? error;
+        try
+        {
+            ErrorField = null;
+            error = Validate();
+            ValidationMessage = error ?? string.Empty;
+            ShowValidationBanner = error is not null && (ErrorField is null || !_fieldsInView.Contains(ErrorField));
+        }
+        finally
+        {
+            _validating = false;
+        }
         if (error is not null)
         {
-            await AlertAsync(error);
+            SemanticScreenReader.Announce(error);
             return;
         }
         try
         {
+            var saved = SavedMessage;
             await SaveItemAsync();
             await GoBackAsync();
+            Toast.Show(saved);
         }
         catch (Exception ex)
         {
@@ -227,7 +307,10 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
         try
         {
             if (await DeleteItemAsync())
+            {
                 await GoToAsync(AfterDeleteRoute);
+                Toast.Show("Eliminado");
+            }
         }
         catch (Exception ex)
         {

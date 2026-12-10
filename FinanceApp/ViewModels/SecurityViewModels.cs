@@ -355,7 +355,7 @@ public partial class SecurityViewModel(AppLockService appLock, BiometricService 
         if (!await CheckCurrentAsync()) return;
         var pass = ChangedPassword;
         await Task.Run(() => appLock.ChangePassword(pass));
-        await AlertAsync("Clave cambiada.");
+        Toast.Show("Clave cambiada");
         await LoadAsync();
     }
 

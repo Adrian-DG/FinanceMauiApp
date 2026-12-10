@@ -59,9 +59,9 @@
                 <Border Style="{StaticResource Card}" IsVisible="{Binding IsCardExpense}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Tarjeta" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" />
+                    <Picker views:FieldError.Name="SelectedCard" Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" />
                     <Label Text="Moneda del consumo" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowExpenseCurrency}" />
-                    <Picker Title="Moneda" ItemsSource="{Binding ExpenseCurrencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedExpenseCurrency}" IsVisible="{Binding ShowExpenseCurrency}" />
+                    <Picker views:FieldError.Name="SelectedExpenseCurrency" Title="Moneda" ItemsSource="{Binding ExpenseCurrencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedExpenseCurrency}" IsVisible="{Binding ShowExpenseCurrency}" />
                     <Label Text="Se registra como consumo de la tarjeta; su cuenta se afecta cuando pague la tarjeta." Style="{StaticResource Muted}" FontSize="12" Margin="2,6,0,0" />
                     </VerticalStackLayout>
                 </Border>
@@ -70,9 +70,9 @@
                 <Border Style="{StaticResource Card}" IsVisible="{Binding ShowCard}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Tarjeta a pagar" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" />
+                    <Picker views:FieldError.Name="SelectedCard" Title="Seleccione la tarjeta" ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Name, x:DataType=models:CreditCard}" SelectedItem="{Binding SelectedCard}" />
                     <Label Text="Cuenta desde la que paga" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
+                    <Picker views:FieldError.Name="SelectedAccount" Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
                     <Label Text="Tipo de pago" Style="{StaticResource FieldLabel}" Margin="0,8,0,4" />
                     <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding PaymentOptions}">
                         <BindableLayout.ItemTemplate>
@@ -108,7 +108,7 @@
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
                     <Label Text="Pago mínimo del estado de cuenta" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowMinimum}" Margin="0,8,0,0" />
-                    <Entry Text="{Binding MinimumAmount}" Keyboard="Numeric" Placeholder="Ej. 2,500.00" IsVisible="{Binding ShowMinimum}" />
+                    <Entry views:FieldError.Name="MinimumAmount" Text="{Binding MinimumAmount}" Keyboard="Numeric" Placeholder="Ej. 2,500.00" IsVisible="{Binding ShowMinimum}" />
                     <Label Text="{Binding PaymentInfo}" Style="{StaticResource Muted}" FontSize="12" Margin="2,6,0,0" />
                     </VerticalStackLayout>
                 </Border>
@@ -117,20 +117,20 @@
                     <Label Text="Monto" Style="{StaticResource FieldLabel}" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <Label Text="{Binding CurrencySymbol}" Style="{StaticResource Muted}" FontSize="20" VerticalOptions="Center" />
-                        <Entry Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" IsReadOnly="{Binding IsAmountReadOnly}" />
+                        <Entry views:FieldError.Name="Amount" Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" IsReadOnly="{Binding IsAmountReadOnly}" />
                     </Grid>
                     <Label Text="Elija &quot;Otro monto&quot; para escribir una cantidad distinta." Style="{StaticResource Muted}" FontSize="12" IsVisible="{Binding IsAmountReadOnly}" />
                     <Label Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowMainAccount}" />
-                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" IsVisible="{Binding ShowMainAccount}" />
+                    <Picker views:FieldError.Name="SelectedAccount" Title="Seleccione una cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" IsVisible="{Binding ShowMainAccount}" />
                     <Label Text="{Binding ToAccountLabel}" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowToAccount}" />
-                    <Picker Title="Seleccione una cuenta" ItemsSource="{Binding ToAccounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedToAccount}" IsVisible="{Binding ShowToAccount}" />
+                    <Picker views:FieldError.Name="SelectedToAccount" Title="Seleccione una cuenta" ItemsSource="{Binding ToAccounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedToAccount}" IsVisible="{Binding ShowToAccount}" />
                     <Label Text="Monto recibido en la cuenta destino" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowToAmount}" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding ShowToAmount}">
                         <Label Text="{Binding ToCurrencySymbol}" Style="{StaticResource Muted}" VerticalOptions="Center" />
-                        <Entry Grid.Column="1" Text="{Binding ToAmount}" Keyboard="Numeric" Placeholder="Se calcula con la tasa si lo deja vacío" />
+                        <Entry views:FieldError.Name="ToAmount" Grid.Column="1" Text="{Binding ToAmount}" Keyboard="Numeric" Placeholder="Se calcula con la tasa si lo deja vacío" />
                     </Grid>
                     <Label Text="Comisión (opcional)" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowFee}" />
-                    <Entry Text="{Binding Fee}" Keyboard="Numeric" IsVisible="{Binding ShowFee}" />
+                    <Entry views:FieldError.Name="Fee" Text="{Binding Fee}" Keyboard="Numeric" IsVisible="{Binding ShowFee}" />
                     </VerticalStackLayout>
                 </Border>
                 <Border Style="{StaticResource Card}" IsVisible="{Binding ShowCategory}">
@@ -144,9 +144,9 @@
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Fecha" Style="{StaticResource FieldLabel}" />
-                    <DatePicker Date="{Binding Date}" Format="dd/MM/yyyy" />
+                    <DatePicker views:FieldError.Name="Date" Date="{Binding Date}" Format="dd/MM/yyyy" />
                     <Label Text="Descripción (opcional)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding Description}" Placeholder="Ej. Compra supermercado" />
+                    <Entry views:FieldError.Name="Description" Text="{Binding Description}" Placeholder="Ej. Compra supermercado" />
                     <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" IsVisible="{Binding ShowConfirmed}">
                         <Label Text="Ya se realizó (confirmado)" VerticalOptions="Center" />
                         <Switch Grid.Column="1" IsToggled="{Binding IsConfirmed}" />
@@ -162,7 +162,12 @@
         <!-- Barra inferior fija -->
         <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
-            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+            <VerticalStackLayout Spacing="6" MaximumWidthRequest="640">
+                <!-- Error de validación que no se puede mostrar bajo su campo -->
+                <Label Text="{Binding ValidationMessage, StringFormat='⚠ {0}'}" IsVisible="{Binding ShowValidationBanner}" FontSize="13" FontFamily="OpenSansSemibold"
+                       TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                <Button Text="Guardar" Command="{Binding SaveCommand}" />
+            </VerticalStackLayout>
         </Border>
     </Grid>
 </views:BasePage>

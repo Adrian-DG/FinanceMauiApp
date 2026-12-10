@@ -22,13 +22,17 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
 
     public ObservableCollection<ScheduledItem> Overdue { get; } = [];
     public ObservableCollection<ScheduledItem> Upcoming { get; } = [];
-    public ObservableCollection<BudgetRow> Budgets { get; } = [];
-    public ObservableCollection<GoalRow> Goals { get; } = [];
-
+    // Seguimiento: una línea por módulo; el detalle está en su pantalla.
     [ObservableProperty] public partial bool HasBudgets { get; set; }
+    [ObservableProperty] public partial string BudgetsSummary { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool BudgetsNeedAttention { get; set; }
     [ObservableProperty] public partial bool HasGoals { get; set; }
-    public ObservableCollection<InvestmentNotice> InvestmentNotices { get; } = [];
+    [ObservableProperty] public partial string GoalsSummary { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool GoalsNeedAttention { get; set; }
     [ObservableProperty] public partial bool HasInvestmentNotices { get; set; }
+    [ObservableProperty] public partial string InvestmentsSummary { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool InvestmentsNeedAttention { get; set; }
+    [ObservableProperty] public partial bool HasTracking { get; set; }
     [ObservableProperty] public partial string CashAlertText { get; set; } = string.Empty;
     [ObservableProperty] public partial bool HasCashAlert { get; set; }
 
@@ -149,25 +153,7 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
             OverdueTitle = $"Por confirmar ({Overdue.Count})";
             IsEmpty = (await db.GetAllAsync<SavingsAccount>()).Count == 0;
 
-            // Las 3 categorías más cerca de su límite y las 2 metas más próximas sin lograr.
-            Budgets.Clear();
-            foreach (var s in (await budgets.GetBudgetsAsync()).Take(3))
-                Budgets.Add(new BudgetRow(s));
-            HasBudgets = Budgets.Count > 0;
-            Goals.Clear();
-            foreach (var g in (await budgets.GetGoalsAsync()).Where(g => !g.IsDone).Take(2))
-                Goals.Add(new GoalRow(g));
-            HasGoals = Goals.Count > 0;
-
-            // Inversiones que vencen pronto o con el valor desactualizado (vencimientos primero).
-            InvestmentNotices.Clear();
-            var notices = new List<InvestmentNotice>();
-            foreach (var inv in (await db.GetAllAsync<Investment>()).Where(i => !i.IsClosed))
-                notices.AddRange(InvestmentCalculator.Notices(inv,
-                    InvestmentCalculator.Summarize(inv, await db.GetInvestmentEntriesAsync(inv.Id)), DateTime.Today));
-            foreach (var n in notices.OrderByDescending(n => n.IsMaturity).ThenByDescending(n => n.IsUrgent).Take(4))
-                InvestmentNotices.Add(n);
-            HasInvestmentNotices = InvestmentNotices.Count > 0;
+            await LoadTrackingAsync();
 
             // Aviso: el saldo proyectado a 30 días baja de cero o del mínimo configurado.
             CashAlertText = string.Empty;
@@ -354,22 +340,9 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
         : GoToAsync(item.IsCardCharge && item.MovementId == 0 ? Routes.TransactionEdit : Routes.MovementEdit,
             new Dictionary<string, object> { ["item"] = item });
 
-    /// <summary>Botón "+": acceso rápido a lo que más se registra.</summary>
+    /// <summary>Botón "+": el menú común de registro.</summary>
     [RelayCommand]
-    private async Task AddMovement()
-    {
-        const string movement = "Gasto, ingreso, retiro o transferencia", debt = "Nueva deuda", sub = "Nueva suscripción", income = "Nuevo ingreso recurrente";
-        var choice = await ChooseAsync("¿Qué desea registrar?", movement, debt, sub, income);
-        var route = choice switch
-        {
-            movement => Routes.MovementEdit,
-            debt => Routes.DebtEdit,
-            sub => Routes.SubscriptionEdit,
-            income => Routes.IncomeEdit,
-            _ => null
-        };
-        if (route is not null) await GoToAsync(route);
-    }
+    private Task AddMovement() => QuickAddAsync();
 
     [RelayCommand]
     private Task AddAccount() => GoToAsync(Routes.AccountEdit);
@@ -384,33 +357,88 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
     private Task OpenCashFlow() => GoToAsync(Routes.CashFlow);
 
     [RelayCommand]
-    private Task OpenInvestment(InvestmentNotice? notice) =>
-        notice is null ? Task.CompletedTask : GoToAsync($"{Routes.InvestmentDetail}?id={notice.InvestmentId}");
+    private Task OpenInvestments() => GoToAsync(Routes.Investments);
+
+    /// <summary>Resumen de una línea para presupuestos, metas e inversiones (lo que requiere atención primero).</summary>
+    private async Task LoadTrackingAsync()
+    {
+        var budgetList = await budgets.GetBudgetsAsync();
+        var over = budgetList.Count(b => b.Level == BudgetLevel.Over);
+        var near = budgetList.Count(b => b.Level == BudgetLevel.Warning);
+        HasBudgets = budgetList.Count > 0;
+        BudgetsNeedAttention = over + near > 0;
+        BudgetsSummary = over > 0 ? $"{Texts.Count(over, "categoría", "categorías")} por encima del límite"
+            : near > 0 ? $"{Texts.Count(near, "categoría", "categorías")} cerca del límite (80 %)"
+            : $"{Texts.Count(budgetList.Count, "presupuesto", "presupuestos")} dentro del límite";
+
+        var goals = (await budgets.GetGoalsAsync()).Where(g => !g.IsDone).ToList();
+        var behind = goals.Count(g => g.IsBehind);
+        HasGoals = goals.Count > 0;
+        GoalsNeedAttention = behind > 0;
+        GoalsSummary = behind > 0 ? $"{Texts.Count(behind, "meta atrasada", "metas atrasadas")} de {goals.Count}"
+            : $"{Texts.Count(goals.Count, "meta en camino", "metas en camino")}";
+
+        // Inversiones que vencen pronto o con el valor desactualizado (vencimientos primero).
+        var notices = new List<InvestmentNotice>();
+        foreach (var inv in (await db.GetAllAsync<Investment>()).Where(i => !i.IsClosed))
+            notices.AddRange(InvestmentCalculator.Notices(inv,
+                InvestmentCalculator.Summarize(inv, await db.GetInvestmentEntriesAsync(inv.Id)), DateTime.Today));
+        var first = notices.OrderByDescending(n => n.IsMaturity).ThenByDescending(n => n.IsUrgent).FirstOrDefault();
+        HasInvestmentNotices = first is not null;
+        InvestmentsNeedAttention = notices.Any(n => n.IsUrgent);
+        InvestmentsSummary = first is null ? string.Empty
+            : notices.Count == 1 ? first.Text
+            : $"{first.Text} (y {Texts.Count(notices.Count - 1, "aviso más", "avisos más")})";
+
+        HasTracking = HasBudgets || HasGoals || HasInvestmentNotices;
+    }
 }
 
-public record MenuEntry(string Icon, string Title, string Subtitle, string Route);
+public record MenuEntry(string Icon, string Title, string Subtitle, string Route)
+{
+    /// <summary>Lo que lee el lector de pantalla (sin el emoji).</summary>
+    public string SemanticText => $"{Title}. {Subtitle}";
+}
+
+/// <summary>Grupo del menú "Más".</summary>
+public record MenuSection(string Title, IReadOnlyList<MenuEntry> Entries);
 
 public partial class MoreViewModel : BaseViewModel
 {
-    public IReadOnlyList<MenuEntry> Entries { get; } =
+    public IReadOnlyList<MenuSection> Sections { get; } =
     [
-        new("🩺", "Salud financiera", "Diagnóstico y recomendaciones", Routes.Health),
-        new("📊", "Presupuestos", "Límite mensual por categoría", Routes.Budgets),
-        new("🎯", "Metas de ahorro", "Viaje, emergencia, inicial de casa…", Routes.Goals),
-        new("📉", "Flujo de caja", "Su saldo proyectado a 30, 60 y 90 días", Routes.CashFlow),
-        new("🪜", "Plan para salir de deudas", "Avalancha o bola de nieve", Routes.DebtStrategy),
-        new("💰", "Ingresos recurrentes", "Salario, cobros fijos", Routes.Incomes),
-        new("🧾", "Gastos recurrentes", "Servicios, alquiler, colegio", Routes.Expenses),
-        new("📺", "Suscripciones", "Netflix, Spotify, iCloud…", Routes.Subscriptions),
-        new("🤝", "Deudas", "Lo que debo y lo que me deben", Routes.Debts),
-        new("📈", "Inversiones", "Fondos (AFI) y ahorro complementario", Routes.Investments),
-        new("🏛", "Préstamos", "Cuotas y amortización", Routes.Loans),
-        new("🧮", "Simulador de préstamos", "¿Cuánto ahorro si abono a capital?", Routes.LoanSimulator),
-        new("🏷", "Categorías", "Categorías y subcategorías", Routes.Categories),
-        new("🏦", "Bancos", "Instituciones bancarias", Routes.Banks),
-        new("💾", "Respaldo de datos", "Guardar y restaurar su información", Routes.Backup),
-        new("🔒", "Seguridad y acceso", "Usuario, clave y huella", Routes.Security),
-        new("⚙", "Ajustes", "Recordatorios, tasa del dólar, feriados", Routes.Settings)
+        new("Planificar",
+        [
+            new("🩺", "Salud financiera", "Diagnóstico y recomendaciones", Routes.Health),
+            new("📊", "Presupuestos", "Límite mensual por categoría", Routes.Budgets),
+            new("🎯", "Metas de ahorro", "Viaje, emergencia, inicial de casa…", Routes.Goals),
+            new("📉", "Flujo de caja", "Su saldo proyectado a 30, 60 y 90 días", Routes.CashFlow)
+        ]),
+        new("Ingresos y gastos fijos",
+        [
+            new("💰", "Ingresos recurrentes", "Salario, cobros fijos", Routes.Incomes),
+            new("🧾", "Gastos recurrentes", "Servicios, alquiler, colegio", Routes.Expenses),
+            new("📺", "Suscripciones", "Netflix, Spotify, iCloud…", Routes.Subscriptions)
+        ]),
+        new("Lo que debo",
+        [
+            new("🏛", "Préstamos", "Cuotas y amortización", Routes.Loans),
+            new("🤝", "Deudas", "Lo que debo y lo que me deben", Routes.Debts),
+            new("🪜", "Plan para salir de deudas", "Avalancha o bola de nieve", Routes.DebtStrategy),
+            new("🧮", "Simulador de préstamos", "¿Cuánto ahorro si abono a capital?", Routes.LoanSimulator)
+        ]),
+        new("Patrimonio",
+        [
+            new("📈", "Inversiones", "Fondos (AFI) y ahorro complementario", Routes.Investments)
+        ]),
+        new("Configuración",
+        [
+            new("🏷", "Categorías", "Categorías y subcategorías", Routes.Categories),
+            new("🏦", "Bancos", "Instituciones bancarias", Routes.Banks),
+            new("💾", "Respaldo de datos", "Guardar y restaurar su información", Routes.Backup),
+            new("🔒", "Seguridad y acceso", "Usuario, clave y huella", Routes.Security),
+            new("⚙", "Ajustes", "Recordatorios, tasa del dólar, feriados", Routes.Settings)
+        ])
     ];
 
     public override Task LoadAsync() => Task.CompletedTask;
@@ -471,7 +499,7 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
             return;
         }
         await reminders.RescheduleAsync();
-        await AlertAsync(RemindersEnabled ? $"Recordatorios programados a las {ReminderService.Hour:00}:00." : "Recordatorios desactivados.");
+        Toast.Show(RemindersEnabled ? $"Recordatorios programados a las {ReminderService.Hour:00}:00" : "Recordatorios desactivados");
     }
 
     [RelayCommand]
@@ -483,7 +511,7 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
             return;
         }
         Money.UsdRate = r;
-        await AlertAsync("Tasa guardada.");
+        Toast.Show("Tasa guardada");
     }
 
     [RelayCommand]
@@ -518,7 +546,7 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
             return;
         }
         var added = await db.AddDefaultHolidaysAsync(y);
-        await AlertAsync($"Se {Texts.Word(added, "agregó", "agregaron")} {Texts.Count(added, "feriado", "feriados")} de {y}. Verifique las fechas con el calendario oficial.");
+        Toast.Show($"Se {Texts.Word(added, "agregó", "agregaron")} {Texts.Count(added, "feriado", "feriados")} de {y}. Verifique las fechas con el calendario oficial.", 5000);
         await LoadAsync();
     }
 }

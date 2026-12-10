@@ -13,9 +13,9 @@
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Nombre del banco" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding Name}" Placeholder="Ej. Banco Popular" />
+                    <Entry views:FieldError.Name="Name" Text="{Binding Name}" Placeholder="Ej. Banco Popular" />
                     <Label Text="Notas (opcional)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding Notes}" />
+                    <Entry views:FieldError.Name="Notes" Text="{Binding Notes}" />
                     </VerticalStackLayout>
                 </Border>
 
@@ -26,7 +26,12 @@
         <!-- Barra inferior fija -->
         <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
-            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+            <VerticalStackLayout Spacing="6" MaximumWidthRequest="640">
+                <!-- Error de validación que no se puede mostrar bajo su campo -->
+                <Label Text="{Binding ValidationMessage, StringFormat='⚠ {0}'}" IsVisible="{Binding ShowValidationBanner}" FontSize="13" FontFamily="OpenSansSemibold"
+                       TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                <Button Text="Guardar" Command="{Binding SaveCommand}" />
+            </VerticalStackLayout>
         </Border>
     </Grid>
 </views:BasePage>

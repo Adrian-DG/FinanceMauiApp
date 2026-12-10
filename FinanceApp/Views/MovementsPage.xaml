@@ -36,7 +36,7 @@
         <RefreshView Grid.Row="1" Command="{Binding RefreshCommand}" IsRefreshing="{Binding IsBusy}">
             <CollectionView ItemsSource="{Binding Items}" SelectionMode="None" Margin="12,0">
                 <CollectionView.EmptyView>
-                    <Label Text="No hay movimientos en este mes. Toque + para registrar un gasto, ingreso, retiro o transferencia."
+                    <Label Text="No hay movimientos en este mes. Toque + para registrar un movimiento."
                            Style="{StaticResource Muted}" HorizontalTextAlignment="Center" Margin="24,40" />
                 </CollectionView.EmptyView>
                 <CollectionView.ItemsLayout>
@@ -80,6 +80,6 @@
             </CollectionView>
         </RefreshView>
 
-        <Button Grid.Row="1" Text="+" Style="{StaticResource Fab}" Command="{Binding AddCommand}" SemanticProperties.Description="Registrar movimiento" />
+        <Button Grid.Row="1" Text="+" Style="{StaticResource Fab}" Command="{Binding AddCommand}" SemanticProperties.Description="Registrar: movimiento, ingreso, gasto, suscripción o deuda" />
     </Grid>
 </views:BasePage>

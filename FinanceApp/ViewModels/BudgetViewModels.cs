@@ -172,7 +172,7 @@ public partial class BudgetEditViewModel(Database db) : EditViewModelBase
     protected override string? Validate()
     {
         if (Categories.SelectedId == 0) return "Seleccione la categoría del presupuesto.";
-        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique el monto máximo por mes.";
+        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return Fail(nameof(Amount), "Indique el monto máximo por mes.");
         return null;
     }
 
@@ -323,12 +323,12 @@ public partial class GoalEditViewModel(Database db, BudgetService budgets) : Edi
 
     protected override string? Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name)) return "Indique el nombre de la meta (ej. Viaje, Fondo de emergencia).";
-        if (!Parse.TryDecimal(TargetAmount, out var t) || t <= 0) return "Indique el monto que quiere ahorrar.";
-        if (HasTargetDate && TargetDate.Date <= DateTime.Today && !IsExisting) return "La fecha objetivo debe ser posterior a hoy.";
-        if (Link == LinkAccount && SelectedAccount?.Account is null) return "Seleccione la cuenta donde guarda este ahorro.";
-        if (Link == LinkInvestment && SelectedInvestment is null) return "Seleccione la inversión donde guarda este ahorro.";
-        if (Link == LinkNone && !string.IsNullOrWhiteSpace(ManualSaved) && (!Parse.TryDecimal(ManualSaved, out var m) || m < 0)) return "Lo ahorrado no es válido.";
+        if (string.IsNullOrWhiteSpace(Name)) return Fail(nameof(Name), "Indique el nombre de la meta (ej. Viaje, Fondo de emergencia).");
+        if (!Parse.TryDecimal(TargetAmount, out var t) || t <= 0) return Fail(nameof(TargetAmount), "Indique el monto que quiere ahorrar.");
+        if (HasTargetDate && TargetDate.Date <= DateTime.Today && !IsExisting) return Fail(nameof(TargetDate), "La fecha objetivo debe ser posterior a hoy.");
+        if (Link == LinkAccount && SelectedAccount?.Account is null) return Fail(nameof(SelectedAccount), "Seleccione la cuenta donde guarda este ahorro.");
+        if (Link == LinkInvestment && SelectedInvestment is null) return Fail(nameof(SelectedInvestment), "Seleccione la inversión donde guarda este ahorro.");
+        if (Link == LinkNone && !string.IsNullOrWhiteSpace(ManualSaved) && (!Parse.TryDecimal(ManualSaved, out var m) || m < 0)) return Fail(nameof(ManualSaved), "Lo ahorrado no es válido.");
         return null;
     }
 

@@ -340,16 +340,16 @@ public partial class InvestmentEditViewModel(Database db) : EditViewModelBase
 
     protected override string? Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name)) return "Indique el nombre (ej. Fondo Plazo 90 días).";
-        if (!string.IsNullOrWhiteSpace(AnnualRate) && (!Parse.TryDecimal(AnnualRate, out var r) || r < 0 || r > 100)) return "La tasa no es válida.";
-        if (IsNew && !string.IsNullOrWhiteSpace(InitialAmount) && (!Parse.TryDecimal(InitialAmount, out var ia) || ia < 0)) return "El monto invertido no es válido.";
-        if (IsNew && !string.IsNullOrWhiteSpace(InitialValue) && (!Parse.TryDecimal(InitialValue, out var iv) || iv < 0)) return "El valor actual no es válido.";
+        if (string.IsNullOrWhiteSpace(Name)) return Fail(nameof(Name), "Indique el nombre (ej. Fondo Plazo 90 días).");
+        if (!string.IsNullOrWhiteSpace(AnnualRate) && (!Parse.TryDecimal(AnnualRate, out var r) || r < 0 || r > 100)) return Fail(nameof(AnnualRate), "La tasa no es válida.");
+        if (IsNew && !string.IsNullOrWhiteSpace(InitialAmount) && (!Parse.TryDecimal(InitialAmount, out var ia) || ia < 0)) return Fail(nameof(InitialAmount), "El monto invertido no es válido.");
+        if (IsNew && !string.IsNullOrWhiteSpace(InitialValue) && (!Parse.TryDecimal(InitialValue, out var iv) || iv < 0)) return Fail(nameof(InitialValue), "El valor actual no es válido.");
         if (HasAuto)
         {
-            if (!Parse.TryDecimal(AutoAmount, out var a) || a <= 0) return "Indique el monto del aporte automático.";
-            if (AutoAccount?.Account is null) return $"Seleccione la cuenta en {Money.Symbol((Currency)(SelectedCurrency?.Value ?? 0))} de la que se debita el aporte.";
-            if (ShowDay1 && Parse.Int(AutoDay1) is < 1 or > 31) return "El día del aporte debe estar entre 1 y 31.";
-            if (ShowDay2 && Parse.Int(AutoDay2) is < 1 or > 31) return "El segundo día debe estar entre 1 y 31.";
+            if (!Parse.TryDecimal(AutoAmount, out var a) || a <= 0) return Fail(nameof(AutoAmount), "Indique el monto del aporte automático.");
+            if (AutoAccount?.Account is null) return Fail(nameof(AutoAccount), $"Seleccione la cuenta en {Money.Symbol((Currency)(SelectedCurrency?.Value ?? 0))} de la que se debita el aporte.");
+            if (ShowDay1 && Parse.Int(AutoDay1) is < 1 or > 31) return Fail(nameof(AutoDay1), "El día del aporte debe estar entre 1 y 31.");
+            if (ShowDay2 && Parse.Int(AutoDay2) is < 1 or > 31) return Fail(nameof(AutoDay2), "El segundo día debe estar entre 1 y 31.");
         }
         return null;
     }
@@ -520,7 +520,7 @@ public partial class InvestmentEntryEditViewModel(Database db) : EditViewModelBa
     protected override string? Validate()
     {
         if (_investment is null) return "Inversión no encontrada.";
-        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
+        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return Fail(nameof(Amount), "Indique un monto mayor que cero.");
         return null;
     }
 

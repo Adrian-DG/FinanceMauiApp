@@ -152,10 +152,10 @@ public partial class CardInstallmentEditViewModel(Database db, PlanningService p
     {
         if (_card is null) return "Tarjeta no encontrada.";
         if (!_card.Supports(CurrentCurrency)) return Options.CurrencyNotSupported(_card);
-        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
-        if (Parse.Int(Installments) is < 1 or > 120) return "El número de cuotas debe estar entre 1 y 120.";
-        if (!string.IsNullOrWhiteSpace(AnnualRate) && (!Parse.TryDecimal(AnnualRate, out var r) || r < 0 || r > 200)) return "La tasa no es válida.";
-        if (!string.IsNullOrWhiteSpace(BilledBefore) && Parse.Int(BilledBefore, -1) < 0) return "Las cuotas ya facturadas no son válidas.";
+        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return Fail(nameof(Amount), "Indique un monto mayor que cero.");
+        if (Parse.Int(Installments) is < 1 or > 120) return Fail(nameof(Installments), "El número de cuotas debe estar entre 1 y 120.");
+        if (!string.IsNullOrWhiteSpace(AnnualRate) && (!Parse.TryDecimal(AnnualRate, out var r) || r < 0 || r > 200)) return Fail(nameof(AnnualRate), "La tasa no es válida.");
+        if (!string.IsNullOrWhiteSpace(BilledBefore) && Parse.Int(BilledBefore, -1) < 0) return Fail(nameof(BilledBefore), "Las cuotas ya facturadas no son válidas.");
         return null;
     }
 

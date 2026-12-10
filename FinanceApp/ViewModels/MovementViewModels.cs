@@ -459,22 +459,19 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
     {
         if (IsCardExpense)
         {
-            if (SelectedCard is null) return "Seleccione la tarjeta con la que pagó.";
-            if (!Parse.TryDecimal(Amount, out var ca) || ca <= 0) return "Indique un monto mayor que cero.";
-            if (SelectedExpenseCurrency is null || !SelectedCard.Supports((Currency)SelectedExpenseCurrency.Value))
-                return Options.CurrencyNotSupported(SelectedCard);
+            if (SelectedCard is null) return Fail(nameof(SelectedCard), "Seleccione la tarjeta con la que pagó.");
+            if (!Parse.TryDecimal(Amount, out var ca) || ca <= 0) return Fail(nameof(Amount), "Indique un monto mayor que cero.");
+            if (SelectedExpenseCurrency is null || !SelectedCard.Supports((Currency)SelectedExpenseCurrency.Value)) return Fail(nameof(SelectedExpenseCurrency), Options.CurrencyNotSupported(SelectedCard));
             return null;
         }
-        if (SelectedAccount?.Account is null) return "Seleccione la cuenta (regístrela primero en Cuentas).";
-        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
-        if (Type == MovementType.CardPayment && SelectedCard is { } payCard && !payCard.Supports(SelectedAccount.Currency))
-            return Options.CurrencyNotSupported(payCard) + " Pague desde una cuenta en esa moneda.";
-        if (ShowFee && !string.IsNullOrWhiteSpace(Fee) && !Parse.TryDecimal(Fee, out _)) return "La comisión no es válida.";
-        if (Type == MovementType.Transfer && SelectedToAccount?.Account is null) return "Seleccione la cuenta destino.";
-        if (ShowToAccount && SelectedToAccount?.Id == SelectedAccount.Id) return "La cuenta destino debe ser distinta.";
-        if (Type == MovementType.CardPayment && SelectedCard is null) return "Seleccione la tarjeta a pagar.";
-        if (Type == MovementType.CardPayment && PaymentKind == CardPaymentKind.Minimum && (!Parse.TryDecimal(MinimumAmount, out var min) || min <= 0))
-            return "Indique el pago mínimo que aparece en su estado de cuenta.";
+        if (SelectedAccount?.Account is null) return Fail(nameof(SelectedAccount), "Seleccione la cuenta (regístrela primero en Cuentas).");
+        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return Fail(nameof(Amount), "Indique un monto mayor que cero.");
+        if (Type == MovementType.CardPayment && SelectedCard is { } payCard && !payCard.Supports(SelectedAccount.Currency)) return Fail(nameof(SelectedCard), Options.CurrencyNotSupported(payCard) + " Pague desde una cuenta en esa moneda.");
+        if (ShowFee && !string.IsNullOrWhiteSpace(Fee) && !Parse.TryDecimal(Fee, out _)) return Fail(nameof(Fee), "La comisión no es válida.");
+        if (Type == MovementType.Transfer && SelectedToAccount?.Account is null) return Fail(nameof(SelectedToAccount), "Seleccione la cuenta destino.");
+        if (ShowToAccount && SelectedToAccount?.Id == SelectedAccount.Id) return Fail(nameof(SelectedToAccount), "La cuenta destino debe ser distinta.");
+        if (Type == MovementType.CardPayment && SelectedCard is null) return Fail(nameof(SelectedCard), "Seleccione la tarjeta a pagar.");
+        if (Type == MovementType.CardPayment && PaymentKind == CardPaymentKind.Minimum && (!Parse.TryDecimal(MinimumAmount, out var min) || min <= 0)) return Fail(nameof(MinimumAmount), "Indique el pago mínimo que aparece en su estado de cuenta.");
         return null;
     }
 
@@ -690,7 +687,7 @@ public partial class MovementsViewModel(Database db) : BaseViewModel, IQueryAttr
     private Task Refresh() => LoadItemsAsync();
 
     [RelayCommand]
-    private Task Add() => GoToAsync(Routes.MovementEdit, new Dictionary<string, object> { ["accountId"] = SelectedAccount?.Id ?? 0 });
+    private Task Add() => QuickAddAsync(new Dictionary<string, object> { ["accountId"] = SelectedAccount?.Id ?? 0 });
 
     [RelayCommand]
     private Task Open(ListRow? row) => row is null ? Task.CompletedTask : GoToAsync($"{Routes.MovementEdit}?id={row.Id}");

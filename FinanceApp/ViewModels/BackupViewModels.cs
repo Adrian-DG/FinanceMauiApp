@@ -55,7 +55,7 @@ public partial class BackupViewModel(BackupService backups) : BaseViewModel
         try
         {
             var where = await backups.SaveToFolderAsync();
-            await AlertAsync($"Respaldo guardado en:\n{where}", "Respaldo listo");
+            Toast.Show($"Respaldo guardado en {where}", 4000);
         }
         catch (Exception ex)
         {
@@ -124,7 +124,7 @@ public partial class BackupViewModel(BackupService backups) : BaseViewModel
 
     private async Task RestoredAsync()
     {
-        await AlertAsync("Los datos se restauraron correctamente.", "Listo");
+        Toast.Show("Datos restaurados");
         await GoToAsync("//home");
     }
 }

@@ -13,18 +13,18 @@
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Tipo" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Tipo" ItemsSource="{Binding Types}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedType}" />
+                    <Picker views:FieldError.Name="SelectedType" Title="Tipo" ItemsSource="{Binding Types}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedType}" />
                     <Label Text="Monto" Style="{StaticResource FieldLabel}" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                        <Entry Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                        <Entry views:FieldError.Name="Amount" Grid.Column="1" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
                     </Grid>
                     <Label Text="Moneda" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCurrency}" />
-                    <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" IsVisible="{Binding ShowCurrency}" />
+                    <Picker views:FieldError.Name="SelectedCurrency" Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" IsVisible="{Binding ShowCurrency}" />
                     <Label Text="{Binding CurrencyInfo}" Style="{StaticResource Muted}" FontSize="12" IsVisible="{Binding HasCurrencyInfo}" />
                     <Label Text="Fecha" Style="{StaticResource FieldLabel}" />
-                    <DatePicker Date="{Binding Date}" Format="dd/MM/yyyy" />
+                    <DatePicker views:FieldError.Name="Date" Date="{Binding Date}" Format="dd/MM/yyyy" />
                     <Label Text="Descripción (opcional)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding Description}" Placeholder="Ej. Supermercado" />
+                    <Entry views:FieldError.Name="Description" Text="{Binding Description}" Placeholder="Ej. Supermercado" />
                     </VerticalStackLayout>
                 </Border>
                 <Border Style="{StaticResource Card}" IsVisible="{Binding IsCharge}">
@@ -48,7 +48,12 @@
         <!-- Barra inferior fija -->
         <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
-            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+            <VerticalStackLayout Spacing="6" MaximumWidthRequest="640">
+                <!-- Error de validación que no se puede mostrar bajo su campo -->
+                <Label Text="{Binding ValidationMessage, StringFormat='⚠ {0}'}" IsVisible="{Binding ShowValidationBanner}" FontSize="13" FontFamily="OpenSansSemibold"
+                       TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                <Button Text="Guardar" Command="{Binding SaveCommand}" />
+            </VerticalStackLayout>
         </Border>
     </Grid>
 </views:BasePage>

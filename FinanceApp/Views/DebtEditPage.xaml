@@ -44,15 +44,15 @@
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                         <Label Text="{Binding NameLabel}" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding Name}" Placeholder="Ej. Juan, Banco, Cooperativa" />
+                        <Entry views:FieldError.Name="Name" Text="{Binding Name}" Placeholder="Ej. Juan, Banco, Cooperativa" />
                         <Label Text="Monto" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                        <Entry views:FieldError.Name="Amount" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
                         <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
-                        <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
+                        <Picker views:FieldError.Name="SelectedCurrency" Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
                         <Label Text="Fecha" Style="{StaticResource FieldLabel}" />
-                        <DatePicker Date="{Binding Date}" Format="dd/MM/yyyy" />
+                        <DatePicker views:FieldError.Name="Date" Date="{Binding Date}" Format="dd/MM/yyyy" />
                         <Label Text="Notas (opcional)" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding Notes}" Placeholder="Ej. Préstamo para el carro" />
+                        <Entry views:FieldError.Name="Notes" Text="{Binding Notes}" Placeholder="Ej. Préstamo para el carro" />
                     </VerticalStackLayout>
                 </Border>
 
@@ -64,18 +64,18 @@
                             <Switch Grid.Column="1" IsToggled="{Binding HasPlan}" />
                         </Grid>
                         <Label Text="Monto de la cuota" Style="{StaticResource FieldLabel}" IsVisible="{Binding HasPlan}" />
-                        <Entry Text="{Binding Installment}" Keyboard="Numeric" IsVisible="{Binding HasPlan}" />
+                        <Entry views:FieldError.Name="Installment" Text="{Binding Installment}" Keyboard="Numeric" IsVisible="{Binding HasPlan}" />
                         <Label Text="Día de pago" Style="{StaticResource FieldLabel}" IsVisible="{Binding HasPlan}" />
-                        <Entry Text="{Binding PaymentDay}" Keyboard="Numeric" IsVisible="{Binding HasPlan}" />
+                        <Entry views:FieldError.Name="PaymentDay" Text="{Binding PaymentDay}" Keyboard="Numeric" IsVisible="{Binding HasPlan}" />
                         <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
                             <Label Text="Tiene fecha límite" VerticalOptions="Center" />
                             <Switch Grid.Column="1" IsToggled="{Binding HasDueDate}" />
                         </Grid>
-                        <DatePicker Date="{Binding DueDate}" Format="dd/MM/yyyy" IsVisible="{Binding HasDueDate}" />
+                        <DatePicker views:FieldError.Name="DueDate" Date="{Binding DueDate}" Format="dd/MM/yyyy" IsVisible="{Binding HasDueDate}" />
                         <Label Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}" />
-                        <Picker Title="Cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
+                        <Picker views:FieldError.Name="SelectedAccount" Title="Cuenta" ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display, x:DataType=vm:AccountChoice}" SelectedItem="{Binding SelectedAccount}" />
                         <Label Text="Recordatorio" Style="{StaticResource FieldLabel}" />
-                        <Picker Title="Recordatorio" ItemsSource="{Binding Reminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedReminder}" />
+                        <Picker views:FieldError.Name="SelectedReminder" Title="Recordatorio" ItemsSource="{Binding Reminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedReminder}" />
                         <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0" IsVisible="{Binding IsNew}">
                             <Label Text="{Binding MoneyFlowText}" VerticalOptions="Center" />
                             <Switch Grid.Column="1" IsToggled="{Binding RegisterMoneyFlow}" />
@@ -110,7 +110,12 @@
 
         <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
-            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+            <VerticalStackLayout Spacing="6" MaximumWidthRequest="640">
+                <!-- Error de validación que no se puede mostrar bajo su campo -->
+                <Label Text="{Binding ValidationMessage, StringFormat='⚠ {0}'}" IsVisible="{Binding ShowValidationBanner}" FontSize="13" FontFamily="OpenSansSemibold"
+                       TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                <Button Text="Guardar" Command="{Binding SaveCommand}" />
+            </VerticalStackLayout>
         </Border>
     </Grid>
 </views:BasePage>

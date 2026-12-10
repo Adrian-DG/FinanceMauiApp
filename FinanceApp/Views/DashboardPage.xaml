@@ -70,101 +70,6 @@
                         </HorizontalStackLayout>
                     </ScrollView>
 
-                    <!-- Cómo se calcula -->
-                    <Border Style="{StaticResource Card}">
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
-                            <Label Text="Saldo en cuentas" Style="{StaticResource Muted}" />
-                            <Label Grid.Column="1" Text="{Binding BalanceText}" Style="{StaticResource Strong}" />
-                            <Label Grid.Row="1" Text="Ingresos por recibir" Style="{StaticResource Muted}" />
-                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding IncomesText}" TextColor="{AppThemeBinding Light={StaticResource Positive}, Dark={StaticResource PositiveDark}}" />
-                            <Label Grid.Row="2" Text="Gastos por pagar" Style="{StaticResource Muted}" />
-                            <Label Grid.Row="2" Grid.Column="1" Text="{Binding ExpensesText}" TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
-                            <Label Grid.Row="3" Text="Préstamos y deudas" Style="{StaticResource Muted}" />
-                            <Label Grid.Row="3" Grid.Column="1" Text="{Binding LoansText}" TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
-                            <Label Grid.Row="4" Text="Pagos de tarjetas" Style="{StaticResource Muted}" />
-                            <Label Grid.Row="4" Grid.Column="1" Text="{Binding CardsText}" TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
-                            <Label Grid.Row="5" Grid.ColumnSpan="2" Text="{Binding CurrencyNote}" IsVisible="{Binding HasCurrencyNote}" Style="{StaticResource Muted}" FontSize="12" />
-                        </Grid>
-                    </Border>
-
-                    <!-- Presupuestos del mes -->
-                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasBudgets}">
-                        <Label Text="Presupuestos del mes" Style="{StaticResource SectionTitle}" />
-                        <Button Grid.Column="1" Text="Ver todos" Command="{Binding OpenBudgetsCommand}" Style="{StaticResource SecondaryButton}" FontSize="12" MinimumHeightRequest="32" Padding="10,2" />
-                    </Grid>
-                    <Border Style="{StaticResource Card}" IsVisible="{Binding HasBudgets}">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding OpenBudgetsCommand}" />
-                        </Border.GestureRecognizers>
-                        <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Budgets}">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="vm:BudgetRow">
-                                    <VerticalStackLayout Spacing="4">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <Label Text="{Binding Title}" />
-                                            <Label Grid.Column="1" Text="{Binding PercentText}" FontFamily="OpenSansSemibold" TextColor="{Binding BarColor}" />
-                                        </Grid>
-                                        <ProgressBar Progress="{Binding Progress}" ProgressColor="{Binding BarColor}" />
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <Label Text="{Binding SpentText}" Style="{StaticResource Muted}" FontSize="12" />
-                                            <Label Grid.Column="1" Text="{Binding RemainingText}" Style="{StaticResource Muted}" FontSize="12" />
-                                        </Grid>
-                                    </VerticalStackLayout>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                        </VerticalStackLayout>
-                    </Border>
-
-                    <!-- Metas de ahorro -->
-                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasGoals}">
-                        <Label Text="Metas de ahorro" Style="{StaticResource SectionTitle}" />
-                        <Button Grid.Column="1" Text="Ver todas" Command="{Binding OpenGoalsCommand}" Style="{StaticResource SecondaryButton}" FontSize="12" MinimumHeightRequest="32" Padding="10,2" />
-                    </Grid>
-                    <Border Style="{StaticResource Card}" IsVisible="{Binding HasGoals}">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding OpenGoalsCommand}" />
-                        </Border.GestureRecognizers>
-                        <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Goals}">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="vm:GoalRow">
-                                    <VerticalStackLayout Spacing="4">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <Label Text="{Binding Title}" />
-                                            <Label Grid.Column="1" Text="{Binding PercentText}" FontFamily="OpenSansSemibold" />
-                                        </Grid>
-                                        <ProgressBar Progress="{Binding Progress}" ProgressColor="{Binding BarColor}" />
-                                        <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" />
-                                    </VerticalStackLayout>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                        </VerticalStackLayout>
-                    </Border>
-
-                    <!-- Inversiones: vencimientos y valores por actualizar -->
-                    <Label Text="Inversiones" Style="{StaticResource SectionTitle}" IsVisible="{Binding HasInvestmentNotices}" />
-                    <Border Style="{StaticResource Card}" Padding="0" IsVisible="{Binding HasInvestmentNotices}">
-                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding InvestmentNotices}">
-                            <BindableLayout.ItemTemplate>
-                                <DataTemplate x:DataType="services:InvestmentNotice">
-                                    <Grid ColumnDefinitions="*,Auto" Padding="14,10" ColumnSpacing="8">
-                                        <Grid.GestureRecognizers>
-                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=OpenInvestmentCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
-                                        </Grid.GestureRecognizers>
-                                        <Label Text="{Binding Text}" FontSize="13">
-                                            <Label.Triggers>
-                                                <DataTrigger TargetType="Label" Binding="{Binding IsUrgent}" Value="True">
-                                                    <Setter Property="TextColor" Value="{StaticResource Warning}" />
-                                                    <Setter Property="FontFamily" Value="OpenSansSemibold" />
-                                                </DataTrigger>
-                                            </Label.Triggers>
-                                        </Label>
-                                        <Label Grid.Column="1" Text="›" FontSize="20" Style="{StaticResource Muted}" VerticalOptions="Center" />
-                                    </Grid>
-                                </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                        </VerticalStackLayout>
-                    </Border>
-
                     <!-- Por confirmar -->
                     <Label Text="{Binding OverdueTitle}" Style="{StaticResource SectionTitle}" IsVisible="{Binding HasOverdue}" />
                     <Label Text="Gastos e ingresos de hoy o ya vencidos que aún no confirma. Confírmelos cuando se realicen." Style="{StaticResource Muted}" IsVisible="{Binding HasOverdue}" Margin="4,0" />
@@ -207,6 +112,23 @@
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
 
+                    <!-- Cómo se calcula -->
+                    <Border Style="{StaticResource Card}">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+                            <Label Text="Saldo en cuentas" Style="{StaticResource Muted}" />
+                            <Label Grid.Column="1" Text="{Binding BalanceText}" Style="{StaticResource Strong}" />
+                            <Label Grid.Row="1" Text="Ingresos por recibir" Style="{StaticResource Muted}" />
+                            <Label Grid.Row="1" Grid.Column="1" Text="{Binding IncomesText}" TextColor="{AppThemeBinding Light={StaticResource Positive}, Dark={StaticResource PositiveDark}}" />
+                            <Label Grid.Row="2" Text="Gastos por pagar" Style="{StaticResource Muted}" />
+                            <Label Grid.Row="2" Grid.Column="1" Text="{Binding ExpensesText}" TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                            <Label Grid.Row="3" Text="Préstamos y deudas" Style="{StaticResource Muted}" />
+                            <Label Grid.Row="3" Grid.Column="1" Text="{Binding LoansText}" TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                            <Label Grid.Row="4" Text="Pagos de tarjetas" Style="{StaticResource Muted}" />
+                            <Label Grid.Row="4" Grid.Column="1" Text="{Binding CardsText}" TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                            <Label Grid.Row="5" Grid.ColumnSpan="2" Text="{Binding CurrencyNote}" IsVisible="{Binding HasCurrencyNote}" Style="{StaticResource Muted}" FontSize="12" />
+                        </Grid>
+                    </Border>
+
                     <!-- Próximos -->
                     <Label Text="Próximos pagos e ingresos" Style="{StaticResource SectionTitle}" IsVisible="{Binding HasUpcoming}" />
                     <Border Style="{StaticResource Card}" Padding="0" IsVisible="{Binding HasUpcoming}">
@@ -242,12 +164,72 @@
                             </BindableLayout.ItemTemplate>
                         </VerticalStackLayout>
                     </Border>
+                    <!-- Seguimiento: presupuestos, metas e inversiones en una línea cada uno (el detalle está en su pantalla) -->
+                    <Label Text="Seguimiento" Style="{StaticResource SectionTitle}" IsVisible="{Binding HasTracking}" />
+                    <Border Style="{StaticResource Card}" Padding="0" IsVisible="{Binding HasTracking}">
+                        <VerticalStackLayout>
+                            <Grid ColumnDefinitions="*,Auto" Padding="14,12" MinimumHeightRequest="52" IsVisible="{Binding HasBudgets}"
+                                  SemanticProperties.Description="{Binding BudgetsSummary}">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenBudgetsCommand}" />
+                                </Grid.GestureRecognizers>
+                                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                                    <Label Text="Presupuestos del mes" Style="{StaticResource Strong}" />
+                                    <Label Text="{Binding BudgetsSummary}" Style="{StaticResource Muted}" FontSize="13">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding BudgetsNeedAttention}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource Warning}" />
+                                                <Setter Property="FontFamily" Value="OpenSansSemibold" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </VerticalStackLayout>
+                                <Label Grid.Column="1" Text="›" FontSize="22" Style="{StaticResource Muted}" VerticalOptions="Center" AutomationProperties.IsInAccessibleTree="False" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" Padding="14,12" MinimumHeightRequest="52" IsVisible="{Binding HasGoals}"
+                                  SemanticProperties.Description="{Binding GoalsSummary}">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenGoalsCommand}" />
+                                </Grid.GestureRecognizers>
+                                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                                    <Label Text="Metas de ahorro" Style="{StaticResource Strong}" />
+                                    <Label Text="{Binding GoalsSummary}" Style="{StaticResource Muted}" FontSize="13">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding GoalsNeedAttention}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource Warning}" />
+                                                <Setter Property="FontFamily" Value="OpenSansSemibold" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </VerticalStackLayout>
+                                <Label Grid.Column="1" Text="›" FontSize="22" Style="{StaticResource Muted}" VerticalOptions="Center" AutomationProperties.IsInAccessibleTree="False" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" Padding="14,12" MinimumHeightRequest="52" IsVisible="{Binding HasInvestmentNotices}"
+                                  SemanticProperties.Description="{Binding InvestmentsSummary}">
+                                <Grid.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding OpenInvestmentsCommand}" />
+                                </Grid.GestureRecognizers>
+                                <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                                    <Label Text="Inversiones" Style="{StaticResource Strong}" />
+                                    <Label Text="{Binding InvestmentsSummary}" Style="{StaticResource Muted}" FontSize="13">
+                                        <Label.Triggers>
+                                            <DataTrigger TargetType="Label" Binding="{Binding InvestmentsNeedAttention}" Value="True">
+                                                <Setter Property="TextColor" Value="{StaticResource Warning}" />
+                                                <Setter Property="FontFamily" Value="OpenSansSemibold" />
+                                            </DataTrigger>
+                                        </Label.Triggers>
+                                    </Label>
+                                </VerticalStackLayout>
+                                <Label Grid.Column="1" Text="›" FontSize="22" Style="{StaticResource Muted}" VerticalOptions="Center" AutomationProperties.IsInAccessibleTree="False" />
+                            </Grid>
+                        </VerticalStackLayout>
+                    </Border>
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
 
         <!-- Botón flotante: registrar movimiento -->
-        <Button Text="+" Style="{StaticResource Fab}" Command="{Binding AddMovementCommand}" SemanticProperties.Description="Registrar movimiento" />
+        <Button Text="+" Style="{StaticResource Fab}" Command="{Binding AddMovementCommand}" SemanticProperties.Description="Registrar: movimiento, ingreso, gasto, suscripción o deuda" />
     </Grid>
 </views:BasePage>
 

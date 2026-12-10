@@ -120,13 +120,12 @@ public partial class DebtEditViewModel(Database db, PlanningService planning) : 
 
     protected override string? Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name)) return Direction == DebtDirection.IOwe ? "Indique a quién le debe." : "Indique quién le debe.";
-        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique el monto de la deuda.";
-        if (HasPlan && (!Parse.TryDecimal(Installment, out var i) || i <= 0)) return "Indique el monto de la cuota.";
-        if (HasPlan && Parse.Int(PaymentDay) is < 1 or > 31) return "El día de pago debe estar entre 1 y 31.";
-        if (RegisterMoneyFlow && SelectedAccount?.Account is null) return "Seleccione la cuenta para registrar el dinero.";
-        if (SelectedAccount?.Account is { } acc && acc.Currency != (Currency)(SelectedCurrency?.Value ?? 0))
-            return "La cuenta debe estar en la misma moneda que la deuda.";
+        if (string.IsNullOrWhiteSpace(Name)) return Fail(nameof(Name), Direction == DebtDirection.IOwe ? "Indique a quién le debe." : "Indique quién le debe.");
+        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return Fail(nameof(Amount), "Indique el monto de la deuda.");
+        if (HasPlan && (!Parse.TryDecimal(Installment, out var i) || i <= 0)) return Fail(nameof(Installment), "Indique el monto de la cuota.");
+        if (HasPlan && Parse.Int(PaymentDay) is < 1 or > 31) return Fail(nameof(PaymentDay), "El día de pago debe estar entre 1 y 31.");
+        if (RegisterMoneyFlow && SelectedAccount?.Account is null) return Fail(nameof(SelectedAccount), "Seleccione la cuenta para registrar el dinero.");
+        if (SelectedAccount?.Account is { } acc && acc.Currency != (Currency)(SelectedCurrency?.Value ?? 0)) return Fail(nameof(SelectedAccount), "La cuenta debe estar en la misma moneda que la deuda.");
         return null;
     }
 

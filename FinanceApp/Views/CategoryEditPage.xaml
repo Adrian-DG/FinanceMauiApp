@@ -13,11 +13,11 @@
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Nombre" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding Name}" Placeholder="Ej. Carro, Gasolina" />
+                    <Entry views:FieldError.Name="Name" Text="{Binding Name}" Placeholder="Ej. Carro, Gasolina" />
                     <Label Text="Tipo" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Tipo" ItemsSource="{Binding Kinds}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedKind}" />
+                    <Picker views:FieldError.Name="SelectedKind" Title="Tipo" ItemsSource="{Binding Kinds}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedKind}" />
                     <Label Text="Categoría padre (para crear una subcategoría)" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Categoría padre" ItemsSource="{Binding Parents}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding SelectedParent}" />
+                    <Picker views:FieldError.Name="SelectedParent" Title="Categoría padre" ItemsSource="{Binding Parents}" ItemDisplayBinding="{Binding Name, x:DataType=models:Category}" SelectedItem="{Binding SelectedParent}" />
                     <Label Text="Ejemplo: Carro (principal) → Gasolina, Mantenimiento (subcategorías)." Style="{StaticResource Muted}" Margin="2,6,0,0" />
                     </VerticalStackLayout>
                 </Border>
@@ -29,7 +29,12 @@
         <!-- Barra inferior fija -->
         <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
-            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+            <VerticalStackLayout Spacing="6" MaximumWidthRequest="640">
+                <!-- Error de validación que no se puede mostrar bajo su campo -->
+                <Label Text="{Binding ValidationMessage, StringFormat='⚠ {0}'}" IsVisible="{Binding ShowValidationBanner}" FontSize="13" FontFamily="OpenSansSemibold"
+                       TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                <Button Text="Guardar" Command="{Binding SaveCommand}" />
+            </VerticalStackLayout>
         </Border>
     </Grid>
 </views:BasePage>

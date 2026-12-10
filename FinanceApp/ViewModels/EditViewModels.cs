@@ -23,7 +23,7 @@ public partial class BankEditViewModel(Database db) : EditViewModelBase
         Notes = _item.Notes ?? string.Empty;
     }
 
-    protected override string? Validate() => string.IsNullOrWhiteSpace(Name) ? "Indique el nombre del banco." : null;
+    protected override string? Validate() => string.IsNullOrWhiteSpace(Name) ? Fail(nameof(Name), "Indique el nombre del banco.") : null;
 
     protected override Task SaveItemAsync()
     {
@@ -101,9 +101,9 @@ public partial class AccountEditViewModel(Database db, PlanningService planning)
 
     protected override string? Validate()
     {
-        if (NeedsBank && SelectedBank is null) return "Seleccione el banco (regístrelo primero en Más › Bancos).";
-        if (string.IsNullOrWhiteSpace(Name)) return "Indique el nombre de la cuenta.";
-        if (!Parse.TryDecimal(OpeningBalance, out _)) return "El saldo inicial no es un número válido.";
+        if (NeedsBank && SelectedBank is null) return Fail(nameof(SelectedBank), "Seleccione el banco (regístrelo primero en Más › Bancos).");
+        if (string.IsNullOrWhiteSpace(Name)) return Fail(nameof(Name), "Indique el nombre de la cuenta.");
+        if (!Parse.TryDecimal(OpeningBalance, out _)) return Fail(nameof(OpeningBalance), "El saldo inicial no es un número válido.");
         return null;
     }
 
@@ -279,20 +279,20 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
 
     protected override string? Validate()
     {
-        if (SelectedBank is null) return "Seleccione el banco (regístrelo primero en Más › Bancos).";
-        if (string.IsNullOrWhiteSpace(Name)) return "Indique el nombre de la tarjeta.";
-        if (Parse.Int(CutoffDay) is < 1 or > 31) return "El día de corte debe estar entre 1 y 31.";
-        if (Parse.Int(PaymentDueDays, -1) is < 0 or > 60) return "Los días para pagar deben estar entre 0 y 60.";
-        if (!string.IsNullOrWhiteSpace(OpeningCutoffDop) && !Parse.TryDecimal(OpeningCutoffDop, out _)) return "El saldo al corte en pesos no es válido.";
-        if (!string.IsNullOrWhiteSpace(OpeningCutoffUsd) && !Parse.TryDecimal(OpeningCutoffUsd, out _)) return "El saldo al corte en dólares no es válido.";
-        if (!string.IsNullOrWhiteSpace(OpeningDop) && !Parse.TryDecimal(OpeningDop, out _)) return "El saldo actual en pesos no es válido.";
-        if (!string.IsNullOrWhiteSpace(OpeningUsd) && !Parse.TryDecimal(OpeningUsd, out _)) return "El saldo actual en dólares no es válido.";
-        if (!string.IsNullOrWhiteSpace(InstallmentLimit) && !Parse.TryDecimal(InstallmentLimit, out _)) return "El monto de la línea de cuotas no es válido.";
+        if (SelectedBank is null) return Fail(nameof(SelectedBank), "Seleccione el banco (regístrelo primero en Más › Bancos).");
+        if (string.IsNullOrWhiteSpace(Name)) return Fail(nameof(Name), "Indique el nombre de la tarjeta.");
+        if (Parse.Int(CutoffDay) is < 1 or > 31) return Fail(nameof(CutoffDay), "El día de corte debe estar entre 1 y 31.");
+        if (Parse.Int(PaymentDueDays, -1) is < 0 or > 60) return Fail(nameof(PaymentDueDays), "Los días para pagar deben estar entre 0 y 60.");
+        if (!string.IsNullOrWhiteSpace(OpeningCutoffDop) && !Parse.TryDecimal(OpeningCutoffDop, out _)) return Fail(nameof(OpeningCutoffDop), "El saldo al corte en pesos no es válido.");
+        if (!string.IsNullOrWhiteSpace(OpeningCutoffUsd) && !Parse.TryDecimal(OpeningCutoffUsd, out _)) return Fail(nameof(OpeningCutoffUsd), "El saldo al corte en dólares no es válido.");
+        if (!string.IsNullOrWhiteSpace(OpeningDop) && !Parse.TryDecimal(OpeningDop, out _)) return Fail(nameof(OpeningDop), "El saldo actual en pesos no es válido.");
+        if (!string.IsNullOrWhiteSpace(OpeningUsd) && !Parse.TryDecimal(OpeningUsd, out _)) return Fail(nameof(OpeningUsd), "El saldo actual en dólares no es válido.");
+        if (!string.IsNullOrWhiteSpace(InstallmentLimit) && !Parse.TryDecimal(InstallmentLimit, out _)) return Fail(nameof(InstallmentLimit), "El monto de la línea de cuotas no es válido.");
         if (RewardsEnabled)
         {
-            if (Parse.Decimal(RewardsSpendDop) <= 0) return "Indique cada cuántos pesos se genera el beneficio (ej. 100).";
-            if (Parse.Decimal(RewardsPerSpend) <= 0) return "Indique cuántos puntos o millas se generan (ej. 1).";
-            if (!string.IsNullOrWhiteSpace(RewardsBalance) && !Parse.TryDecimal(RewardsBalance, out _)) return "El saldo de puntos no es válido.";
+            if (Parse.Decimal(RewardsSpendDop) <= 0) return Fail(nameof(RewardsSpendDop), "Indique cada cuántos pesos se genera el beneficio (ej. 100).");
+            if (Parse.Decimal(RewardsPerSpend) <= 0) return Fail(nameof(RewardsPerSpend), "Indique cuántos puntos o millas se generan (ej. 1).");
+            if (!string.IsNullOrWhiteSpace(RewardsBalance) && !Parse.TryDecimal(RewardsBalance, out _)) return Fail(nameof(RewardsBalance), "El saldo de puntos no es válido.");
         }
         return null;
     }
@@ -391,7 +391,7 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
     protected override string? Validate()
     {
         if (_item.CreditCardId == 0) return "Tarjeta no encontrada.";
-        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
+        if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return Fail(nameof(Amount), "Indique un monto mayor que cero.");
         var cur = (Currency)(SelectedCurrency?.Value ?? 0);
         if (_card is not null && !_card.Supports(cur) && !(IsExisting && cur == _item.Currency))
             return Options.CurrencyNotSupported(_card);
@@ -650,25 +650,22 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
 
     protected override string? Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name)) return "Indique un nombre para el préstamo.";
-        if (!Parse.TryDecimal(Principal, out var p) || p <= 0) return "Indique el monto del préstamo.";
-        if (Parse.Int(TermMonths) <= 0) return "Indique el plazo en meses.";
+        if (string.IsNullOrWhiteSpace(Name)) return Fail(nameof(Name), "Indique un nombre para el préstamo.");
+        if (!Parse.TryDecimal(Principal, out var p) || p <= 0) return Fail(nameof(Principal), "Indique el monto del préstamo.");
+        if (Parse.Int(TermMonths) <= 0) return Fail(nameof(TermMonths), "Indique el plazo en meses.");
         var temp = new Loan();
         Apply(temp);
         if (IsPaymentMode)
         {
-            if (!Parse.TryDecimal(KnownPayment, out var pay) || pay <= 0) return "Indique la cuota que paga.";
+            if (!Parse.TryDecimal(KnownPayment, out var pay) || pay <= 0) return Fail(nameof(KnownPayment), "Indique la cuota que paga.");
             if (ComputedRate(temp) is null) return "La cuota indicada no alcanza para pagar el monto en el plazo. Revise monto, cuota y plazo.";
         }
-        else if (!Parse.TryDecimal(AnnualRate, out var r) || r < 0) return "Indique la tasa de interés anual.";
+        else if (!Parse.TryDecimal(AnnualRate, out var r) || r < 0) return Fail(nameof(AnnualRate), "Indique la tasa de interés anual.");
         if (!string.IsNullOrWhiteSpace(PaidInstallments)
-            && (!int.TryParse(PaidInstallments.Trim(), out var paid) || paid < 0 || paid > LoanCalculator.Installments(temp)))
-            return $"Las cuotas pagadas deben estar entre 0 y {LoanCalculator.Installments(temp)}.";
-        if (RateChanges.FirstOrDefault(rc => rc.Change.FromMonth > Parse.Int(TermMonths)) is { } beyond)
-            return $"El cambio de tasa del mes {beyond.Change.FromMonth} supera el plazo de {Parse.Int(TermMonths)} meses. Quítelo o ajuste el plazo.";
-        if (Parse.Int(PaymentDay) is < 1 or > 31) return "El día de pago debe estar entre 1 y 31.";
-        if (SelectedAccount?.Account is { } acc && acc.Currency != (Currency)(SelectedCurrency?.Value ?? 0))
-            return "La cuenta de pago debe estar en la misma moneda que el préstamo.";
+            && (!int.TryParse(PaidInstallments.Trim(), out var paid) || paid < 0 || paid > LoanCalculator.Installments(temp))) return Fail(nameof(PaidInstallments), $"Las cuotas pagadas deben estar entre 0 y {LoanCalculator.Installments(temp)}.");
+        if (RateChanges.FirstOrDefault(rc => rc.Change.FromMonth > Parse.Int(TermMonths)) is { } beyond) return Fail(nameof(TermMonths), $"El cambio de tasa del mes {beyond.Change.FromMonth} supera el plazo de {Parse.Int(TermMonths)} meses. Quítelo o ajuste el plazo.");
+        if (Parse.Int(PaymentDay) is < 1 or > 31) return Fail(nameof(PaymentDay), "El día de pago debe estar entre 1 y 31.");
+        if (SelectedAccount?.Account is { } acc && acc.Currency != (Currency)(SelectedCurrency?.Value ?? 0)) return Fail(nameof(SelectedAccount), "La cuenta de pago debe estar en la misma moneda que el préstamo.");
         return null;
     }
 
@@ -831,20 +828,18 @@ public abstract partial class RecurringFormViewModel : EditViewModelBase
 
     protected override string? Validate()
     {
-        if (string.IsNullOrWhiteSpace(Name)) return "Indique una descripción.";
+        if (string.IsNullOrWhiteSpace(Name)) return Fail(nameof(Name), "Indique una descripción.");
         if (IsVariable)
         {
-            if (!string.IsNullOrWhiteSpace(Amount) && (!Parse.TryDecimal(Amount, out var est) || est < 0))
-                return "El monto estimado no es válido.";
+            if (!string.IsNullOrWhiteSpace(Amount) && (!Parse.TryDecimal(Amount, out var est) || est < 0)) return Fail(nameof(Amount), "El monto estimado no es válido.");
         }
-        else if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return "Indique un monto mayor que cero.";
-        if (PayWithCard && SelectedCard is null) return "Seleccione la tarjeta (regístrela primero en Tarjetas).";
-        if (PayWithCard && SelectedCardCurrency is { } cc && !SelectedCard!.Supports((Currency)cc.Value))
-            return Options.CurrencyNotSupported(SelectedCard!);
-        if (!PayWithCard && SelectedAccount?.Account is null) return "Seleccione la cuenta asociada (regístrela primero en Cuentas).";
-        if (ShowDay1 && Parse.Int(Day1) is < 1 or > 31) return "El día debe estar entre 1 y 31.";
-        if (ShowDay2 && Parse.Int(Day2) is < 1 or > 31) return "El segundo día debe estar entre 1 y 31.";
-        if (HasEndDate && EndDate.Date < StartDate.Date) return "La fecha final es anterior a la inicial.";
+        else if (!Parse.TryDecimal(Amount, out var a) || a <= 0) return Fail(nameof(Amount), "Indique un monto mayor que cero.");
+        if (PayWithCard && SelectedCard is null) return Fail(nameof(SelectedCard), "Seleccione la tarjeta (regístrela primero en Tarjetas).");
+        if (PayWithCard && SelectedCardCurrency is { } cc && !SelectedCard!.Supports((Currency)cc.Value)) return Fail(nameof(SelectedCardCurrency), Options.CurrencyNotSupported(SelectedCard!));
+        if (!PayWithCard && SelectedAccount?.Account is null) return Fail(nameof(SelectedAccount), "Seleccione la cuenta asociada (regístrela primero en Cuentas).");
+        if (ShowDay1 && Parse.Int(Day1) is < 1 or > 31) return Fail(nameof(Day1), "El día debe estar entre 1 y 31.");
+        if (ShowDay2 && Parse.Int(Day2) is < 1 or > 31) return Fail(nameof(Day2), "El segundo día debe estar entre 1 y 31.");
+        if (HasEndDate && EndDate.Date < StartDate.Date) return Fail(nameof(EndDate), "La fecha final es anterior a la inicial.");
         return null;
     }
 }
@@ -1044,7 +1039,7 @@ public partial class CategoryEditViewModel(Database db) : EditViewModelBase
         FillParents(_item.ParentId);
     }
 
-    protected override string? Validate() => string.IsNullOrWhiteSpace(Name) ? "Indique el nombre." : null;
+    protected override string? Validate() => string.IsNullOrWhiteSpace(Name) ? Fail(nameof(Name), "Indique el nombre.") : null;
 
     protected override Task SaveItemAsync()
     {

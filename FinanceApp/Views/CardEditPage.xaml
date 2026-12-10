@@ -14,26 +14,26 @@
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Tarjeta" Style="{StaticResource Strong}" />
                     <Label Text="Banco" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" />
+                    <Picker views:FieldError.Name="SelectedBank" Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" />
                     <Label Text="Nombre" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding Name}" Placeholder="Ej. Visa Gold" />
+                    <Entry views:FieldError.Name="Name" Text="{Binding Name}" Placeholder="Ej. Visa Gold" />
                     <Label Text="Últimos 4 dígitos (opcional)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding LastFourDigits}" Keyboard="Numeric" />
+                    <Entry views:FieldError.Name="LastFourDigits" Text="{Binding LastFourDigits}" Keyboard="Numeric" />
                     </VerticalStackLayout>
                 </Border>
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Fechas de corte y pago" Style="{StaticResource Strong}" />
                     <Label Text="Día de corte (1-31)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding CutoffDay}" Keyboard="Numeric" />
+                    <Entry views:FieldError.Name="CutoffDay" Text="{Binding CutoffDay}" Keyboard="Numeric" />
                     <Label Text="Si el corte cae en fin de semana o feriado" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Ajuste del corte" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding CutoffAdjustment}" />
+                    <Picker views:FieldError.Name="CutoffAdjustment" Title="Ajuste del corte" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding CutoffAdjustment}" />
                     <Label Text="Días para pagar después del corte" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding PaymentDueDays}" Keyboard="Numeric" />
+                    <Entry views:FieldError.Name="PaymentDueDays" Text="{Binding PaymentDueDays}" Keyboard="Numeric" />
                     <Label Text="Si el pago cae en fin de semana o feriado" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Ajuste del pago" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding PaymentAdjustment}" />
+                    <Picker views:FieldError.Name="PaymentAdjustment" Title="Ajuste del pago" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding PaymentAdjustment}" />
                     <Label Text="Recordatorio" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Recordatorio" ItemsSource="{Binding Reminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedReminder}" />
+                    <Picker views:FieldError.Name="SelectedReminder" Title="Recordatorio" ItemsSource="{Binding Reminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedReminder}" />
                     <Button Text="Calcular fechas" Command="{Binding UpdatePreviewCommand}" Style="{StaticResource SecondaryButton}" Margin="0,10,0,0" />
                     <Label Text="{Binding Preview}" Margin="2,8,0,0" />
                     </VerticalStackLayout>
@@ -46,12 +46,12 @@
                         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="10">
                             <Label Text="Saldo al corte (RD$)" Style="{StaticResource FieldLabel}" />
                             <Label Grid.Column="1" Text="Saldo al corte (US$)" Style="{StaticResource FieldLabel}" />
-                            <Entry Grid.Row="1" Text="{Binding OpeningCutoffDop}" Keyboard="Numeric" Placeholder="0.00" />
-                            <Entry Grid.Row="1" Grid.Column="1" Text="{Binding OpeningCutoffUsd}" Keyboard="Numeric" Placeholder="0.00" />
+                            <Entry views:FieldError.Name="OpeningCutoffDop" Grid.Row="1" Text="{Binding OpeningCutoffDop}" Keyboard="Numeric" Placeholder="0.00" />
+                            <Entry views:FieldError.Name="OpeningCutoffUsd" Grid.Row="1" Grid.Column="1" Text="{Binding OpeningCutoffUsd}" Keyboard="Numeric" Placeholder="0.00" />
                             <Label Grid.Row="2" Text="Saldo actual (RD$)" Style="{StaticResource FieldLabel}" />
                             <Label Grid.Row="2" Grid.Column="1" Text="Saldo actual (US$)" Style="{StaticResource FieldLabel}" />
-                            <Entry Grid.Row="3" Text="{Binding OpeningDop}" Keyboard="Numeric" Placeholder="Igual al corte" />
-                            <Entry Grid.Row="3" Grid.Column="1" Text="{Binding OpeningUsd}" Keyboard="Numeric" Placeholder="Igual al corte" />
+                            <Entry views:FieldError.Name="OpeningDop" Grid.Row="3" Text="{Binding OpeningDop}" Keyboard="Numeric" Placeholder="Igual al corte" />
+                            <Entry views:FieldError.Name="OpeningUsd" Grid.Row="3" Grid.Column="1" Text="{Binding OpeningUsd}" Keyboard="Numeric" Placeholder="Igual al corte" />
                         </Grid>
                         <Label Text="{Binding OpeningPreview}" Style="{StaticResource Muted}" Margin="2,6,0,0" />
                     </VerticalStackLayout>
@@ -60,9 +60,9 @@
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Límites de crédito" Style="{StaticResource Strong}" />
                     <Label Text="Límite en pesos (RD$)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding LimitDop}" Keyboard="Numeric" />
+                    <Entry views:FieldError.Name="LimitDop" Text="{Binding LimitDop}" Keyboard="Numeric" />
                     <Label Text="Límite en dólares (US$)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding LimitUsd}" Keyboard="Numeric" />
+                    <Entry views:FieldError.Name="LimitUsd" Text="{Binding LimitUsd}" Keyboard="Numeric" />
                     <Label Text="Ambos saldos cortan en la misma fecha. Deje el límite en dólares en 0 si la tarjeta es solo en pesos." Style="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0" />
                     </VerticalStackLayout>
                 </Border>
@@ -71,7 +71,7 @@
                     <Label Text="Línea de cuotas (opcional)" Style="{StaticResource Strong}" />
                     <Label Text="Crédito adicional para compras a cuotas. Cada cuota se factura en el corte y se suma al pago del mes." Style="{StaticResource Muted}" FontSize="12" />
                     <Label Text="Monto de la línea (RD$)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding InstallmentLimit}" Keyboard="Numeric" Placeholder="0.00 = no tiene" />
+                    <Entry views:FieldError.Name="InstallmentLimit" Text="{Binding InstallmentLimit}" Keyboard="Numeric" Placeholder="0.00 = no tiene" />
                     </VerticalStackLayout>
                 </Border>
                 <Border Style="{StaticResource Card}">
@@ -82,23 +82,23 @@
                     </Grid>
                     <VerticalStackLayout Spacing="2" IsVisible="{Binding RewardsEnabled}">
                         <Label Text="Tipo de beneficio" Style="{StaticResource FieldLabel}" />
-                        <Picker Title="Tipo" ItemsSource="{Binding RewardsUnits}" SelectedItem="{Binding SelectedRewardsUnit}" />
+                        <Picker views:FieldError.Name="SelectedRewardsUnit" Title="Tipo" ItemsSource="{Binding RewardsUnits}" SelectedItem="{Binding SelectedRewardsUnit}" />
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                             <VerticalStackLayout>
                                 <Label Text="Por cada RD$" Style="{StaticResource FieldLabel}" />
-                                <Entry Text="{Binding RewardsSpendDop}" Keyboard="Numeric" Placeholder="100" />
+                                <Entry views:FieldError.Name="RewardsSpendDop" Text="{Binding RewardsSpendDop}" Keyboard="Numeric" Placeholder="100" />
                             </VerticalStackLayout>
                             <VerticalStackLayout Grid.Column="1">
                                 <Label Text="Genera" Style="{StaticResource FieldLabel}" />
-                                <Entry Text="{Binding RewardsPerSpend}" Keyboard="Numeric" Placeholder="1" />
+                                <Entry views:FieldError.Name="RewardsPerSpend" Text="{Binding RewardsPerSpend}" Keyboard="Numeric" Placeholder="1" />
                             </VerticalStackLayout>
                         </Grid>
                         <Label Text="En dólares: por cada US$ (vacío = se convierte a pesos con la tasa)" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding RewardsSpendUsd}" Keyboard="Numeric" Placeholder="Convertir a pesos" />
+                        <Entry views:FieldError.Name="RewardsSpendUsd" Text="{Binding RewardsSpendUsd}" Keyboard="Numeric" Placeholder="Convertir a pesos" />
                         <Label Text="Saldo al último corte (según el estado de cuenta)" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding RewardsBalance}" Keyboard="Numeric" Placeholder="0" />
+                        <Entry views:FieldError.Name="RewardsBalance" Text="{Binding RewardsBalance}" Keyboard="Numeric" Placeholder="0" />
                         <Label Text="Valor estimado de cada punto (RD$, opcional)" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding RewardsValue}" Keyboard="Numeric" Placeholder="Ej. 0.50" />
+                        <Entry views:FieldError.Name="RewardsValue" Text="{Binding RewardsValue}" Keyboard="Numeric" Placeholder="Ej. 0.50" />
                         <Label Text="Se cuentan los consumos posteriores al corte, por tramos completos (RD$250 a 1 por cada RD$100 = 2)." Style="{StaticResource Muted}" FontSize="12" Margin="0,6,0,0" />
                     </VerticalStackLayout>
                     </VerticalStackLayout>
@@ -111,7 +111,12 @@
         <!-- Barra inferior fija -->
         <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
-            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+            <VerticalStackLayout Spacing="6" MaximumWidthRequest="640">
+                <!-- Error de validación que no se puede mostrar bajo su campo -->
+                <Label Text="{Binding ValidationMessage, StringFormat='⚠ {0}'}" IsVisible="{Binding ShowValidationBanner}" FontSize="13" FontFamily="OpenSansSemibold"
+                       TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                <Button Text="Guardar" Command="{Binding SaveCommand}" />
+            </VerticalStackLayout>
         </Border>
     </Grid>
 </views:BasePage>

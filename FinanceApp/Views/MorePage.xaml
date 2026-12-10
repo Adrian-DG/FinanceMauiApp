@@ -7,26 +7,38 @@
                 x:DataType="vm:MoreViewModel"
                 Title="Más">
     <ScrollView>
-        <VerticalStackLayout Padding="16,12" Spacing="8" MaximumWidthRequest="640" BindableLayout.ItemsSource="{Binding Entries}">
+        <!-- Secciones agrupadas: cada una es una tarjeta con sus opciones -->
+        <VerticalStackLayout Padding="16,4,16,24" Spacing="4" MaximumWidthRequest="640" BindableLayout.ItemsSource="{Binding Sections}">
             <BindableLayout.ItemTemplate>
-                <DataTemplate x:DataType="vm:MenuEntry">
-                    <Border Style="{StaticResource Card}" Padding="14,12">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MoreViewModel}}, Path=NavigateCommand, x:DataType=vm:MoreViewModel}"
-                                                  CommandParameter="{Binding .}" />
-                        </Border.GestureRecognizers>
-                        <Grid ColumnDefinitions="44,*,Auto" ColumnSpacing="12">
-                            <Border WidthRequest="44" HeightRequest="44" StrokeThickness="0" StrokeShape="RoundRectangle 12"
-                                    BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource BorderDark}}">
-                                <Label Text="{Binding Icon}" FontSize="22" HorizontalOptions="Center" VerticalOptions="Center" />
-                            </Border>
-                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
-                                <Label Text="{Binding Title}" Style="{StaticResource Strong}" />
-                                <Label Text="{Binding Subtitle}" Style="{StaticResource Muted}" />
+                <DataTemplate x:DataType="vm:MenuSection">
+                    <VerticalStackLayout Spacing="6">
+                        <Label Text="{Binding Title}" Style="{StaticResource SectionTitle}" SemanticProperties.HeadingLevel="Level2" />
+                        <Border Style="{StaticResource Card}" Padding="0">
+                            <VerticalStackLayout BindableLayout.ItemsSource="{Binding Entries}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:MenuEntry">
+                                        <Grid ColumnDefinitions="40,*,Auto" ColumnSpacing="12" Padding="14,10" MinimumHeightRequest="56"
+                                              SemanticProperties.Description="{Binding SemanticText}">
+                                            <Grid.GestureRecognizers>
+                                                <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MoreViewModel}}, Path=NavigateCommand, x:DataType=vm:MoreViewModel}"
+                                                                      CommandParameter="{Binding .}" />
+                                            </Grid.GestureRecognizers>
+                                            <Border WidthRequest="40" HeightRequest="40" StrokeThickness="0" StrokeShape="RoundRectangle 12" VerticalOptions="Center"
+                                                    AutomationProperties.IsInAccessibleTree="False"
+                                                    BackgroundColor="{AppThemeBinding Light={StaticResource Secondary}, Dark={StaticResource BorderDark}}">
+                                                <Label Text="{Binding Icon}" FontSize="20" HorizontalOptions="Center" VerticalOptions="Center" AutomationProperties.IsInAccessibleTree="False" />
+                                            </Border>
+                                            <VerticalStackLayout Grid.Column="1" VerticalOptions="Center" Spacing="1">
+                                                <Label Text="{Binding Title}" Style="{StaticResource Strong}" />
+                                                <Label Text="{Binding Subtitle}" Style="{StaticResource Muted}" />
+                                            </VerticalStackLayout>
+                                            <Label Grid.Column="2" Text="›" FontSize="24" Style="{StaticResource Muted}" VerticalOptions="Center" AutomationProperties.IsInAccessibleTree="False" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>
-                            <Label Grid.Column="2" Text="›" FontSize="24" Style="{StaticResource Muted}" VerticalOptions="Center" />
-                        </Grid>
-                    </Border>
+                        </Border>
+                    </VerticalStackLayout>
                 </DataTemplate>
             </BindableLayout.ItemTemplate>
         </VerticalStackLayout>

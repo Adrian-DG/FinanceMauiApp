@@ -15,25 +15,25 @@
                     <VerticalStackLayout Spacing="2">
                         <Label Text="Compra" Style="{StaticResource Strong}" />
                         <Label Text="Descripción (opcional)" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding Description}" Placeholder="Ej. Nevera, pasajes…" />
+                        <Entry views:FieldError.Name="Description" Text="{Binding Description}" Placeholder="Ej. Nevera, pasajes…" />
                         <Label Text="Moneda" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCurrency}" />
-                        <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" IsVisible="{Binding ShowCurrency}" />
+                        <Picker views:FieldError.Name="SelectedCurrency" Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" IsVisible="{Binding ShowCurrency}" />
                         <Label Text="{Binding AmountLabel}" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
+                        <Entry views:FieldError.Name="Amount" Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
                         <Label Text="Fecha de la compra" Style="{StaticResource FieldLabel}" />
-                        <DatePicker Date="{Binding PurchaseDate}" Format="dd/MM/yyyy" />
+                        <DatePicker views:FieldError.Name="PurchaseDate" Date="{Binding PurchaseDate}" Format="dd/MM/yyyy" />
                         <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                             <VerticalStackLayout>
                                 <Label Text="Número de cuotas" Style="{StaticResource FieldLabel}" />
-                                <Entry Text="{Binding Installments}" Keyboard="Numeric" />
+                                <Entry views:FieldError.Name="Installments" Text="{Binding Installments}" Keyboard="Numeric" />
                             </VerticalStackLayout>
                             <VerticalStackLayout Grid.Column="1">
                                 <Label Text="Tasa anual (%)" Style="{StaticResource FieldLabel}" />
-                                <Entry Text="{Binding AnnualRate}" Keyboard="Numeric" Placeholder="0 = sin intereses" />
+                                <Entry views:FieldError.Name="AnnualRate" Text="{Binding AnnualRate}" Keyboard="Numeric" Placeholder="0 = sin intereses" />
                             </VerticalStackLayout>
                         </Grid>
                         <Label Text="Cuotas ya incluidas en el saldo de la tarjeta" Style="{StaticResource FieldLabel}" />
-                        <Entry Text="{Binding BilledBefore}" Keyboard="Numeric" Placeholder="Vacío = las de los cortes ya pasados" />
+                        <Entry views:FieldError.Name="BilledBefore" Text="{Binding BilledBefore}" Keyboard="Numeric" Placeholder="Vacío = las de los cortes ya pasados" />
                     </VerticalStackLayout>
                 </Border>
                 <Border Style="{StaticResource Card}">
@@ -58,7 +58,12 @@
 
         <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
-            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+            <VerticalStackLayout Spacing="6" MaximumWidthRequest="640">
+                <!-- Error de validación que no se puede mostrar bajo su campo -->
+                <Label Text="{Binding ValidationMessage, StringFormat='⚠ {0}'}" IsVisible="{Binding ShowValidationBanner}" FontSize="13" FontFamily="OpenSansSemibold"
+                       TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                <Button Text="Guardar" Command="{Binding SaveCommand}" />
+            </VerticalStackLayout>
         </Border>
     </Grid>
 </views:BasePage>

@@ -24,22 +24,22 @@
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Datos de la cuenta" Style="{StaticResource Strong}" />
                     <Label Text="Tipo de cuenta" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Tipo de cuenta" ItemsSource="{Binding Types}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedType}" />
+                    <Picker views:FieldError.Name="SelectedType" Title="Tipo de cuenta" ItemsSource="{Binding Types}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedType}" />
                     <Label Text="Nombre" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding Name}" Placeholder="Ej. Ahorro principal" />
+                    <Entry views:FieldError.Name="Name" Text="{Binding Name}" Placeholder="Ej. Ahorro principal" />
                     <Label Text="Banco" Style="{StaticResource FieldLabel}" IsVisible="{Binding NeedsBank}" />
-                    <Picker Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" IsVisible="{Binding NeedsBank}" />
+                    <Picker views:FieldError.Name="SelectedBank" Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" IsVisible="{Binding NeedsBank}" />
                     <Label Text="Número de cuenta (opcional)" Style="{StaticResource FieldLabel}" IsVisible="{Binding NeedsBank}" />
-                    <Entry Text="{Binding AccountNumber}" IsVisible="{Binding NeedsBank}" />
+                    <Entry views:FieldError.Name="AccountNumber" Text="{Binding AccountNumber}" IsVisible="{Binding NeedsBank}" />
                     <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
-                    <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
+                    <Picker views:FieldError.Name="SelectedCurrency" Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
                     </VerticalStackLayout>
                 </Border>
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Saldo" Style="{StaticResource Strong}" />
                     <Label Text="Saldo inicial (antes de los movimientos registrados)" Style="{StaticResource FieldLabel}" />
-                    <Entry Text="{Binding OpeningBalance}" Keyboard="Numeric" />
+                    <Entry views:FieldError.Name="OpeningBalance" Text="{Binding OpeningBalance}" Keyboard="Numeric" />
                     <Label Text="El saldo actual se calcula sumando los movimientos confirmados." Style="{StaticResource Muted}" Margin="2,4,0,0" />
                     </VerticalStackLayout>
                 </Border>
@@ -51,7 +51,12 @@
         <!-- Barra inferior fija -->
         <Border Grid.Row="1" StrokeThickness="0" Padding="16,10"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceLight}, Dark={StaticResource SurfaceDark}}">
-            <Button Text="Guardar" Command="{Binding SaveCommand}" MaximumWidthRequest="640" />
+            <VerticalStackLayout Spacing="6" MaximumWidthRequest="640">
+                <!-- Error de validación que no se puede mostrar bajo su campo -->
+                <Label Text="{Binding ValidationMessage, StringFormat='⚠ {0}'}" IsVisible="{Binding ShowValidationBanner}" FontSize="13" FontFamily="OpenSansSemibold"
+                       TextColor="{AppThemeBinding Light={StaticResource Negative}, Dark={StaticResource NegativeDark}}" />
+                <Button Text="Guardar" Command="{Binding SaveCommand}" />
+            </VerticalStackLayout>
         </Border>
     </Grid>
 </views:BasePage>
