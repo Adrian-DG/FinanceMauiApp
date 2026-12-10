@@ -198,7 +198,7 @@
                                             <Button Grid.Column="1" Text="Posponer" Style="{StaticResource SecondaryButton}" FontSize="13" MinimumHeightRequest="40" Padding="12,8"
                                                     IsVisible="{Binding CanPostpone}"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=PostponeCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
-                                            <Button Grid.Column="2" Text="✓ Confirmar" FontSize="13" MinimumHeightRequest="40" Padding="8"
+                                            <Button Grid.Column="2" Text="Confirmar" FontSize="13" MinimumHeightRequest="40" Padding="8"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=ConfirmCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
                                         </Grid>
                                     </Grid>
@@ -226,7 +226,7 @@
                                         <HorizontalStackLayout Grid.Row="1" Grid.ColumnSpan="2" Spacing="8" IsVisible="{Binding HasActions}" HorizontalOptions="End">
                                             <Button Text="Posponer" Style="{StaticResource SecondaryButton}" FontSize="12" MinimumHeightRequest="34" Padding="10,4"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=PostponeCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
-                                            <Button Text="✓ Recibir ya" FontSize="12" MinimumHeightRequest="34" Padding="10,4" IsVisible="{Binding CanReceiveEarly}"
+                                            <Button Text="Recibir ya" FontSize="12" MinimumHeightRequest="34" Padding="10,4" IsVisible="{Binding CanReceiveEarly}"
                                                     Command="{Binding Source={RelativeSource AncestorType={x:Type vm:DashboardViewModel}}, Path=ReceiveEarlyCommand, x:DataType=vm:DashboardViewModel}" CommandParameter="{Binding .}" />
                                         </HorizontalStackLayout>
                                         <Label Grid.Column="1" Text="{Binding AmountText}" FontFamily="OpenSansSemibold" VerticalOptions="Center"

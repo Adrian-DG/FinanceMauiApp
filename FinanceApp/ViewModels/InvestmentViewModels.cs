@@ -213,6 +213,8 @@ public partial class InvestmentDetailViewModel(Database db) : BaseViewModel, IQu
 
 public partial class InvestmentEditViewModel(Database db) : EditViewModelBase
 {
+    protected override string DeleteSubject => Named("la inversión", Name);
+
     private Investment _item = new();
 
     public IReadOnlyList<PickerOption> Kinds => Options.InvestmentKinds;
@@ -405,6 +407,8 @@ public partial class InvestmentEditViewModel(Database db) : EditViewModelBase
 
 public partial class InvestmentEntryEditViewModel(Database db) : EditViewModelBase
 {
+    protected override string DeleteSubject => "este movimiento de la inversión";
+
     private InvestmentEntry _item = new();
     private Investment? _investment;
     private List<InvestmentEntry> _others = [];
@@ -450,12 +454,12 @@ public partial class InvestmentEntryEditViewModel(Database db) : EditViewModelBa
         var cur = _investment?.Currency ?? Currency.DOP;
         InvestmentName = _investment is null ? string.Empty : $"{_investment.Name} · {Money.Symbol(cur)}";
         CurrencySymbol = Money.Symbol(cur);
-        Title = IsExisting ? "Movimiento de la inversión" : _item.Type switch
+        Title = IsExisting ? "Editar movimiento de la inversión" : _item.Type switch
         {
             InvestmentEntryType.Valuation => "Actualizar valor",
             InvestmentEntryType.Contribution => "Nuevo aporte",
-            InvestmentEntryType.Withdrawal => "Retiro / rescate",
-            _ => "Rendimiento pagado"
+            InvestmentEntryType.Withdrawal => "Nuevo retiro",
+            _ => "Nuevo rendimiento pagado"
         };
 
         // Cuentas en la moneda de la inversión; "sin cuenta" para dinero que no pasa por mis cuentas.

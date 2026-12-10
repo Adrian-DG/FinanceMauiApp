@@ -83,7 +83,7 @@ public partial class CashFlowViewModel(CashFlowService cashFlow) : BaseViewModel
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
         finally
         {

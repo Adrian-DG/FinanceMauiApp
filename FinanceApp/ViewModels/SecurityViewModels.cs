@@ -406,7 +406,7 @@ public partial class SecurityViewModel(AppLockService appLock, BiometricService 
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
     }
 }

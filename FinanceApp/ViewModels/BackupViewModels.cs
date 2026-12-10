@@ -60,7 +60,7 @@ public partial class BackupViewModel(BackupService backups) : BaseViewModel
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync($"No se pudo guardar el respaldo: {ex.Message}", "Error");
+            await ErrorAsync(ex, "No se pudo guardar el respaldo");
         }
         finally
         {
@@ -79,7 +79,7 @@ public partial class BackupViewModel(BackupService backups) : BaseViewModel
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync($"No se pudo compartir el respaldo: {ex.Message}", "Error");
+            await ErrorAsync(ex, "No se pudo compartir el respaldo");
         }
         await LoadAsync();
     }
@@ -98,7 +98,7 @@ public partial class BackupViewModel(BackupService backups) : BaseViewModel
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "No se pudo restaurar");
+            await ErrorAsync(ex, "No se pudo restaurar");
         }
     }
 
@@ -115,7 +115,7 @@ public partial class BackupViewModel(BackupService backups) : BaseViewModel
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "No se pudo restaurar");
+            await ErrorAsync(ex, "No se pudo restaurar");
         }
     }
 

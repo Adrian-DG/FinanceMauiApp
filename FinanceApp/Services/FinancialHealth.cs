@@ -330,10 +330,10 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
                     + ". Páguelo cuanto antes para evitar mora e intereses."));
             if (missed > 0)
                 cardInsights.Add(new(HealthLevel.Alert, "Cortes sin pago",
-                    $"En {missed} corte(s) no se registró ningún pago antes de la fecha límite. Active el recordatorio de la tarjeta o un débito automático."));
+                    $"En {Texts.Count(missed, "corte", "cortes")} no se registró ningún pago antes de la fecha límite. Active el recordatorio de la tarjeta o un débito automático."));
             if (partial > 0)
                 cardInsights.Add(new(HealthLevel.Warning, "Pagos parciales",
-                    $"En {partial} corte(s) pagó solo una parte: el resto genera intereses. Intente pagar el saldo al corte completo."));
+                    $"En {Texts.Count(partial, "corte", "cortes")} pagó solo una parte: el resto genera intereses. Intente pagar el saldo al corte completo."));
             if (utilization > 0.3m)
                 cardInsights.Add(new(utilization > 0.75m ? HealthLevel.Alert : HealthLevel.Warning, "Uso alto del límite",
                     $"Usa el {Pct(utilization)} de su límite. Mantenerlo por debajo del 30 % ({F(limit * 0.3m)}) mejora su historial de crédito."));
@@ -409,7 +409,7 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
         var invHeadline = invSummaries.Count == 0 ? "Aún no registra inversiones" : $"{F(invValue)} invertidos";
         if (invSummaries.Count > 0)
         {
-            invFacts.Add($"{invSummaries.Count} inversión(es) activas · ganancia: {Money.Format(invGain, Currency.DOP)}"
+            invFacts.Add($"{Texts.Count(invSummaries.Count, "inversión activa", "inversiones activas")} · ganancia: {Money.Format(invGain, Currency.DOP)}"
                 + (invNet > 0 ? $" ({(invGain / invNet * 100):0.##} %)" : ""));
             var fixedShare = invValue > 0 ? invSummaries.Where(x => x.Inv.Kind != InvestmentKind.Fund || x.Inv.IncomeType == FundIncomeType.Fixed).Sum(x => Dop(x.S.CurrentValue, x.Inv.Currency)) / invValue : 1;
             invFacts.Add($"Renta fija / ahorro: {Pct(fixedShare)} · renta variable: {Pct(1 - fixedShare)}");
@@ -477,12 +477,12 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
                 {
                     var toGoal = (monthlyNeed * 3 - emergencyFund) / monthlyNet;
                     future.Add(new(HealthLevel.Warning, "Meta de 3 meses de emergencia",
-                        $"Ahorrando todo su excedente ({F(monthlyNet)}/mes) la alcanzaría en {Math.Ceiling(toGoal):0} mes(es)."));
+                        $"Ahorrando todo su excedente ({F(monthlyNet)}/mes) la alcanzaría en {Texts.Count(Math.Ceiling(toGoal), "mes", "meses")}."));
                 }
             }
             if (cardDebt > 0 && monthlyNet > 0)
                 future.Add(new(HealthLevel.Warning, "Salir de la deuda de tarjetas",
-                    $"Destinando su excedente mensual podría saldar {F(cardDebt)} en unos {Math.Ceiling(cardDebt / monthlyNet):0} mes(es)."));
+                    $"Destinando su excedente mensual podría saldar {F(cardDebt)} en unos {Texts.Count(Math.Ceiling(cardDebt / monthlyNet), "mes", "meses")}."));
             if (monthlyNet < 0)
                 future.Add(new(HealthLevel.Alert, "Su patrimonio va a la baja",
                     $"Al ritmo actual pierde {F(-monthlyNet)} al mes: en 12 meses serían {F(-monthlyNet * 12)} menos."));

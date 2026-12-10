@@ -87,7 +87,7 @@ public partial class HealthViewModel(FinancialHealthService health) : BaseViewMo
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
         finally
         {

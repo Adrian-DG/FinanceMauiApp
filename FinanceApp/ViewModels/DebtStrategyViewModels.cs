@@ -84,7 +84,7 @@ public partial class DebtStrategyViewModel(DebtPlannerService planner) : BaseVie
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
     }
 

@@ -366,8 +366,8 @@ public static class LoanCalculator
 
     /// <summary>Texto de la tasa: "18.2%" o "18.2% → 20.5% (mes 37)".</summary>
     public static string RateSummary(Loan loan) =>
-        string.Join(" → ", RateChanges(loan).Select(c => $"{c.AnnualRate:0.##}% (mes {c.FromMonth})")
-            .Prepend($"{loan.AnnualRate:0.##}%"));
+        string.Join(" → ", RateChanges(loan).Select(c => $"{c.AnnualRate:0.##} % (mes {c.FromMonth})")
+            .Prepend($"{loan.AnnualRate:0.##} %"));
 
     /// <summary>Mes del plazo (1..TermMonths) al que pertenece una cuota (1..n).</summary>
     public static int MonthOfInstallment(Loan loan, int installment) =>

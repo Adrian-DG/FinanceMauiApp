@@ -21,7 +21,7 @@
                                 <Switch Grid.Column="1" IsToggled="{Binding RemindersEnabled}" />
                             </Grid>
                             <Grid ColumnDefinitions="*,Auto">
-                                <Label Text="Hora del aviso" VerticalOptions="Center" />
+                                <Label Text="Hora del recordatorio" VerticalOptions="Center" />
                                 <TimePicker Grid.Column="1" Time="{Binding ReminderTime}" Format="HH:00" />
                             </Grid>
                             <Button Text="Guardar recordatorios" Command="{Binding SaveRemindersCommand}" />

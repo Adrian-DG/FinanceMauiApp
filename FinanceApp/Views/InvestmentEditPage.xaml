@@ -38,7 +38,7 @@
                             <Switch Grid.Column="1" IsToggled="{Binding HasMaturity}" />
                         </Grid>
                         <DatePicker Date="{Binding MaturityDate}" Format="dd/MM/yyyy" IsVisible="{Binding HasMaturity}" />
-                        <Label Text="Aviso de vencimiento" Style="{StaticResource FieldLabel}" IsVisible="{Binding HasMaturity}" />
+                        <Label Text="Recordatorio de vencimiento" Style="{StaticResource FieldLabel}" IsVisible="{Binding HasMaturity}" />
                         <Picker Title="Aviso de vencimiento" ItemsSource="{Binding MaturityReminders}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedMaturityReminder}" IsVisible="{Binding HasMaturity}" />
                         <Label Text="{Binding RateLabel}" Style="{StaticResource FieldLabel}" />
                         <Entry Text="{Binding AnnualRate}" Keyboard="Numeric" Placeholder="Ej. 8.5" />

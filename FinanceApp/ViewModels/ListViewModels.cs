@@ -5,7 +5,7 @@ namespace FinanceApp.ViewModels;
 
 public class BanksViewModel(Database db) : ListViewModelBase
 {
-    public override string EmptyText => "No hay bancos registrados.";
+    public override string EmptyText => "No hay bancos. Agregue el banco de sus cuentas, tarjetas o préstamos.";
     public override string AddText => "+ Nuevo banco";
     protected override string OpenRoute => Routes.BankEdit;
     protected override string NewRoute => Routes.BankEdit;
@@ -14,7 +14,7 @@ public class BanksViewModel(Database db) : ListViewModelBase
     {
         Title = "Bancos";
         var banks = await db.GetAllAsync<Bank>();
-        Summary = $"{banks.Count} banco(s)";
+        Summary = Texts.Count(banks.Count, "banco", "bancos");
         return banks.OrderBy(b => b.Name).Select(b => new ListRow { Id = b.Id, Title = b.Name, Subtitle = b.Notes ?? string.Empty });
     }
 }
@@ -98,7 +98,7 @@ public class CardsViewModel(Database db, PlanningService planning) : ListViewMod
 
 public class LoansViewModel(Database db, PlanningService planning) : ListViewModelBase
 {
-    public override string EmptyText => "No hay préstamos registrados.";
+    public override string EmptyText => "No hay préstamos. Registre los que tiene para seguir sus cuotas y su saldo.";
     public override string AddText => "+ Nuevo préstamo";
     protected override string OpenRoute => Routes.LoanDetail;
     protected override string NewRoute => Routes.LoanEdit;
@@ -118,15 +118,15 @@ public class LoansViewModel(Database db, PlanningService planning) : ListViewMod
             {
                 Id = loan.Id,
                 Title = loan.Name,
-                Subtitle = $"{banks.GetValueOrDefault(loan.BankId, "Sin banco")} · {(next?.AnnualRate ?? loan.AnnualRate):0.##}%"
+                Subtitle = $"{banks.GetValueOrDefault(loan.BankId, "Sin banco")} · {(next?.AnnualRate ?? loan.AnnualRate):0.##} %"
                          + (LoanCalculator.HasVariableRate(loan) ? " (variable)" : "") + $" · {loan.TermMonths} meses\n"
                          + (next is null ? "Saldado" : $"Próxima cuota: {Money.Date(next.Date)}"),
                 Right = Money.Format(LoanCalculator.CurrentPayment(schedule, loan), loan.Currency),
-                RightDetail = "Balance " + Money.Format(balance, loan.Currency),
+                RightDetail = "Saldo " + Money.Format(balance, loan.Currency),
                 Badge = next is not null && next.Date < DateTime.Today ? "Cuota vencida" : string.Empty
             });
         }
-        Summary = $"{rows.Count} préstamo(s)";
+        Summary = Texts.Count(rows.Count, "préstamo", "préstamos");
         return rows;
     }
 }
@@ -265,7 +265,7 @@ public class DebtsViewModel(Database db) : ListViewModelBase
 
 public class CategoriesViewModel(Database db) : ListViewModelBase
 {
-    public override string EmptyText => "No hay categorías.";
+    public override string EmptyText => "No hay categorías. Cree una para clasificar sus ingresos y gastos.";
     public override string AddText => "+ Nueva categoría";
     protected override string OpenRoute => Routes.CategoryEdit;
     protected override string NewRoute => Routes.CategoryEdit;
@@ -284,7 +284,7 @@ public class CategoriesViewModel(Database db) : ListViewModelBase
                 {
                     Id = parent.Id,
                     Title = parent.Name,
-                    Subtitle = children.Count == 0 ? "" : $"{children.Count} subcategoría(s)",
+                    Subtitle = children.Count == 0 ? "" : Texts.Count(children.Count, "subcategoría", "subcategorías"),
                     Badge = kind == CategoryKind.Income ? "Ingreso" : "Gasto",
                     Tone = kind == CategoryKind.Income ? Tone.Positive : Tone.Negative
                 });

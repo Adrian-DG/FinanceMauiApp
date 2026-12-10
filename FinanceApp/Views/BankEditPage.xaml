@@ -14,7 +14,7 @@
                     <VerticalStackLayout Spacing="2">
                     <Label Text="Nombre del banco" Style="{StaticResource FieldLabel}" />
                     <Entry Text="{Binding Name}" Placeholder="Ej. Banco Popular" />
-                    <Label Text="Notas" Style="{StaticResource FieldLabel}" />
+                    <Label Text="Notas (opcional)" Style="{StaticResource FieldLabel}" />
                     <Entry Text="{Binding Notes}" />
                     </VerticalStackLayout>
                 </Border>

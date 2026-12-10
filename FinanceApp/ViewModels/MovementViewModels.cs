@@ -22,6 +22,8 @@ public partial class PaymentOption(CardPaymentKind kind, string name) : Observab
 /// </summary>
 public partial class MovementEditViewModel(Database db, PlanningService planning) : EditViewModelBase
 {
+    protected override string DeleteSubject => Named("el movimiento", Description);
+
     private AccountMovement _item = new();
     private ScheduledItem? _scheduled;
     private int _initAccountId, _initCardId, _initDebtId;
@@ -306,8 +308,8 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         var timing = Timing.Text(Date, scheduled);
         var status = timing switch
         {
-            "Adelantado" => $" Con la fecha indicada quedará como adelantado ({(scheduled.Date - Date.Date).Days} día(s) antes).",
-            "Atrasado" => $" Con la fecha indicada quedará como atrasado ({(Date.Date - scheduled.Date).Days} día(s) después).",
+            "Adelantado" => $" Con la fecha indicada quedará como adelantado ({Texts.Count((scheduled.Date - Date.Date).Days, "día", "días")} antes).",
+            "Atrasado" => $" Con la fecha indicada quedará como atrasado ({Texts.Count((Date.Date - scheduled.Date).Days, "día", "días")} después).",
             _ => string.Empty
         };
         var hint = _scheduled is not null && _scheduled.MovementId == 0
@@ -656,13 +658,13 @@ public partial class MovementsViewModel(Database db) : BaseViewModel, IQueryAttr
             InText = "+" + Money.Format(inDop, Currency.DOP);
             OutText = "−" + Money.Format(outDop, Currency.DOP);
             HasPending = pending > 0;
-            PendingText = $"{pending} movimiento(s) pendiente(s) de confirmar";
+            PendingText = $"{Texts.Count(pending, "movimiento pendiente", "movimientos pendientes")} de confirmar";
         }
         catch (Exception ex)
         {
             // Se invoca también sin await (al cambiar la cuenta): no dejar escapar la excepción.
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
         finally
         {

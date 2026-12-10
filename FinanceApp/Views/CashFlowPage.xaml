@@ -113,7 +113,7 @@
                     <VerticalStackLayout Spacing="4">
                         <Label Text="{Binding MinimumLabel}" Style="{StaticResource FieldLabel}" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <Entry Text="{Binding Minimum}" Keyboard="Numeric" Placeholder="Ej. 5000" />
+                            <Entry Text="{Binding Minimum}" Keyboard="Numeric" Placeholder="Ej. 5,000.00" />
                             <Button Grid.Column="1" Text="Guardar" Command="{Binding SaveMinimumCommand}" Style="{StaticResource SecondaryButton}" />
                         </Grid>
                         <Label Text="Le avisamos si el saldo proyectado baja de este monto, no solo de cero." Style="{StaticResource Muted}" FontSize="12" />

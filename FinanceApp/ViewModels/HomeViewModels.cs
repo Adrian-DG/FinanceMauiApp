@@ -184,7 +184,7 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
         }
         catch (Exception ex)
         {
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
         finally
         {
@@ -215,7 +215,7 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
             return;
         }
         await Refresh();
@@ -245,7 +245,7 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
                 if (await ConfirmAsync($"¿Omitir \"{item.Concept}\" del {Money.ShortDate(item.Date)}? No se registrará ningún movimiento."))
                 {
                     try { await planning.SkipAsync(item); }
-                    catch (Exception ex) { CrashLog.Write(ex); await AlertAsync(ex.Message, "Error"); }
+                    catch (Exception ex) { await ErrorAsync(ex); }
                     await Refresh();
                 }
                 return false;
@@ -270,7 +270,7 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
             return;
         }
         await Refresh();
@@ -342,7 +342,7 @@ public partial class DashboardViewModel(PlanningService planning, Database db, B
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
             return;
         }
         await Refresh();
@@ -443,7 +443,7 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
     }
 
@@ -518,7 +518,7 @@ public partial class SettingsViewModel(Database db, ReminderService reminders) :
             return;
         }
         var added = await db.AddDefaultHolidaysAsync(y);
-        await AlertAsync($"Se agregaron {added} feriado(s) de {y}. Verifique las fechas con el calendario oficial.");
+        await AlertAsync($"Se {Texts.Word(added, "agregó", "agregaron")} {Texts.Count(added, "feriado", "feriados")} de {y}. Verifique las fechas con el calendario oficial.");
         await LoadAsync();
     }
 }

@@ -8,6 +8,8 @@ namespace FinanceApp.ViewModels;
 
 public partial class BankEditViewModel(Database db) : EditViewModelBase
 {
+    protected override string DeleteSubject => Named("el banco", Name);
+
     private Bank _item = new();
 
     [ObservableProperty] public partial string Name { get; set; } = string.Empty;
@@ -35,7 +37,7 @@ public partial class BankEditViewModel(Database db) : EditViewModelBase
         var usage = await db.CountBankUsageAsync(_item.Id);
         if (usage > 0)
         {
-            await AlertAsync($"Este banco tiene {usage} cuenta(s), tarjeta(s) o préstamo(s) asociados. Elimínelos o reasígnelos primero.");
+            await AlertAsync($"Este banco tiene {Texts.Count(usage, "registro asociado", "registros asociados")} (cuentas, tarjetas o préstamos). Elimínelos o asígnelos a otro banco primero.");
             return false;
         }
         await db.DeleteAsync(_item);
@@ -63,6 +65,8 @@ public abstract partial class BankPickerEditViewModel(Database db) : EditViewMod
 
 public partial class AccountEditViewModel(Database db, PlanningService planning) : BankPickerEditViewModel(db)
 {
+    protected override string DeleteSubject => Named("la cuenta", Name);
+
     private SavingsAccount _item = new();
 
     public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
@@ -117,7 +121,7 @@ public partial class AccountEditViewModel(Database db, PlanningService planning)
     protected override async Task<bool> DeleteItemAsync()
     {
         var count = await Db.CountAccountUsageAsync(_item.Id);
-        if (count > 0 && !await ConfirmAsync($"La cuenta tiene {count} movimiento(s) que también se eliminarán. ¿Continuar?"))
+        if (count > 0 && !await ConfirmAsync($"La cuenta tiene {Texts.Count(count, "movimiento", "movimientos")} que también se {Texts.Word(count, "eliminará", "eliminarán")}. ¿Continuar?"))
             return false;
         await Db.DeleteAccountAsync(_item);
         return true;
@@ -132,6 +136,8 @@ public partial class AccountEditViewModel(Database db, PlanningService planning)
 
 public partial class CardEditViewModel(Database db, PlanningService planning) : BankPickerEditViewModel(db)
 {
+    protected override string DeleteSubject => Named("la tarjeta", Name);
+
     private CreditCard _item = new();
 
     public IReadOnlyList<PickerOption> Adjustments => Options.Adjustments;
@@ -324,6 +330,8 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
 
 public partial class TransactionEditViewModel(Database db) : EditViewModelBase
 {
+    protected override string DeleteSubject => Named("el movimiento de la tarjeta", Description);
+
     private CardTransaction _item = new();
     private int _cardId;
     private ScheduledItem? _scheduled;
@@ -359,7 +367,7 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
         _item = IsExisting ? await db.GetAsync<CardTransaction>(Id) ?? new()
             : _scheduled is not null ? PlanningService.BuildCardCharge(_scheduled)
             : new() { CreditCardId = _cardId };
-        Title = IsExisting ? "Editar movimiento" : _scheduled is not null ? "Confirmar cargo" : "Consumo / pago de tarjeta";
+        Title = IsExisting ? "Editar movimiento de la tarjeta" : _scheduled is not null ? "Confirmar cargo" : "Nuevo movimiento de la tarjeta";
         Date = _item.Date;
         Description = _item.Description;
         Amount = _item.Amount == 0 ? string.Empty : Parse.Text(_item.Amount);
@@ -413,11 +421,13 @@ public partial class TransactionEditViewModel(Database db) : EditViewModelBase
 public class RateChangeRow(LoanRateChange change)
 {
     public LoanRateChange Change { get; } = change;
-    public string Text => $"Desde el mes {Change.FromMonth}: {Change.AnnualRate:0.##}% anual";
+    public string Text => $"Desde el mes {Change.FromMonth}: {Change.AnnualRate:0.##} % anual";
 }
 
 public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db)
 {
+    protected override string DeleteSubject => Named("el préstamo", Name);
+
     private Loan _item = new();
 
     public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
@@ -606,7 +616,7 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
                 Preview = $"Con una cuota de {Money.Format(pay, c)} no se cubre el monto en {LoanCalculator.Installments(temp)} pagos. Revise los datos.";
                 return;
             }
-            sb.AppendLine($"Tasa calculada: {rate:0.####}% anual");
+            sb.AppendLine($"Tasa calculada: {rate:0.####} % anual");
         }
 
         var schedule = LoanCalculator.Schedule(temp, _calendar);
@@ -616,7 +626,7 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         sb.AppendLine(periods.Count <= 1
             ? $"Cuota: {Money.Format(LoanCalculator.Payment(temp), c)} × {n} pagos"
             : string.Join("\n", periods.Select(p =>
-                $"Meses {p.FromMonth}–{p.ToMonth} al {p.AnnualRate:0.##}%: cuota {Money.Format(p.Payment, c)}")));
+                $"Meses {p.FromMonth}–{p.ToMonth} al {p.AnnualRate:0.##} %: cuota {Money.Format(p.Payment, c)}")));
         sb.AppendLine($"Total a pagar: {Money.Format(total, c)}");
         sb.Append($"Intereses: {Money.Format(total - temp.Principal, c)}");
 
@@ -624,7 +634,7 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         if (temp.PaidInstallments is { } k && k > 0 && k <= n)
         {
             sb.AppendLine().AppendLine();
-            sb.AppendLine($"Pagadas: {k} de {n} cuotas · Balance pendiente: {Money.Format(LoanCalculator.CurrentBalance(schedule, temp), c)}");
+            sb.AppendLine($"Pagadas: {k} de {n} cuotas · Saldo pendiente: {Money.Format(LoanCalculator.CurrentBalance(schedule, temp), c)}");
             if (k == n)
                 sb.Append("El préstamo quedaría saldado.");
             else
@@ -923,6 +933,8 @@ public abstract class RecurringEditViewModel<T>(Database db) : RecurringFormView
 
 public class IncomeEditViewModel(Database db) : RecurringEditViewModel<Income>(db)
 {
+    protected override string DeleteSubject => Named("el ingreso", Name);
+
     public override bool CanSplitSemiMonthly => true;
     public override string AccountLabel => "Cuenta donde se recibe";
     protected override string Noun => "ingreso";
@@ -931,6 +943,8 @@ public class IncomeEditViewModel(Database db) : RecurringEditViewModel<Income>(d
 
 public class ExpenseEditViewModel(Database db) : RecurringEditViewModel<RecurringExpense>(db)
 {
+    protected override string DeleteSubject => Named("el gasto recurrente", Name);
+
     public override string AccountLabel => "Cuenta de donde se paga";
     public override bool CanPayWithCard => true;
     protected override string Noun => "gasto recurrente";
@@ -950,6 +964,8 @@ public class ExpenseEditViewModel(Database db) : RecurringEditViewModel<Recurrin
 /// <summary>Suscripciones (Netflix, Spotify…): gasto recurrente con plantillas y cargo automático.</summary>
 public class SubscriptionEditViewModel(Database db) : ExpenseEditViewModel(db)
 {
+    protected override string DeleteSubject => Named("la suscripción", Name);
+
     private static readonly string[] PresetNames =
     [
         "Netflix", "Spotify", "YouTube Premium", "Disney+", "Max", "Prime Video", "Apple Music",
@@ -991,6 +1007,8 @@ public class SubscriptionEditViewModel(Database db) : ExpenseEditViewModel(db)
 
 public partial class CategoryEditViewModel(Database db) : EditViewModelBase
 {
+    protected override string DeleteSubject => Named("la categoría", Name);
+
     private static readonly Category NoParent = new() { Id = 0, Name = "(Ninguna — es categoría principal)" };
     private Category _item = new();
     private List<Category> _all = [];

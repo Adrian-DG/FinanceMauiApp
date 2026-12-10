@@ -108,11 +108,11 @@ public partial class BudgetsViewModel(BudgetService budgets) : BaseViewModel
                 $"{Money.Format(active.Where(s => s.Budget.Currency == c).Sum(s => s.Spent), c)} de {Money.Format(active.Where(s => s.Budget.Currency == c).Sum(s => s.Limit), c)}";
             Summary = active.Count == 0 ? string.Empty
                 : "Gastado: " + string.Join("  ·  ", active.Select(s => s.Budget.Currency).Distinct().Order().Select(Total))
-                  + (active.Count(s => s.Level == BudgetLevel.Over) is var over and > 0 ? $"\n{over} categoría(s) por encima del límite" : "");
+                  + (active.Count(s => s.Level == BudgetLevel.Over) is var over and > 0 ? $"\n{Texts.Count(over, "categoría", "categorías")} por encima del límite" : "");
         }
         catch (Exception ex)
         {
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
         finally
         {
@@ -146,6 +146,8 @@ public partial class BudgetsViewModel(BudgetService budgets) : BaseViewModel
 
 public partial class BudgetEditViewModel(Database db) : EditViewModelBase
 {
+    protected override string DeleteSubject => "este presupuesto";
+
     private Budget _item = new();
 
     public CategorySelector Categories { get; } = new();
@@ -180,7 +182,7 @@ public partial class BudgetEditViewModel(Database db) : EditViewModelBase
         var duplicate = (await db.GetAllAsync<Budget>())
             .FirstOrDefault(b => b.Id != _item.Id && b.CategoryId == Categories.SelectedId && b.Currency == currency);
         if (duplicate is not null)
-            throw new InvalidOperationException("Ya existe un presupuesto para esa categoría en esa moneda. Edítelo en lugar de crear otro.");
+            throw new UserMessageException("Ya existe un presupuesto para esa categoría en esa moneda. Edítelo en lugar de crear otro.");
 
         _item.CategoryId = Categories.SelectedId;
         _item.Amount = Parse.Decimal(Amount);
@@ -219,7 +221,7 @@ public partial class GoalsViewModel(BudgetService budgets) : BaseViewModel
         }
         catch (Exception ex)
         {
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
         finally
         {
@@ -245,6 +247,8 @@ public record InvestmentChoice(int Id, string Display)
 
 public partial class GoalEditViewModel(Database db, BudgetService budgets) : EditViewModelBase
 {
+    protected override string DeleteSubject => Named("la meta", Name);
+
     private const int LinkNone = 0, LinkAccount = 1, LinkInvestment = 2;
     private SavingsGoal _item = new();
 

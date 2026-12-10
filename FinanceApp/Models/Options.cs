@@ -82,9 +82,9 @@ public static class Options
     [
         new((int)MovementType.Expense, "Gasto"),
         new((int)MovementType.Income, "Ingreso"),
-        new((int)MovementType.Withdrawal, "Retiro cajero"),
+        new((int)MovementType.Withdrawal, "Retiro de cajero"),
         new((int)MovementType.Transfer, "Transferencia"),
-        new((int)MovementType.CardPayment, "Pago tarjeta")
+        new((int)MovementType.CardPayment, "Pago de tarjeta")
     ];
 
     public static IReadOnlyList<PickerOption> Reminders { get; } =

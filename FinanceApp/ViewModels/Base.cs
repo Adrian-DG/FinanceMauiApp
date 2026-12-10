@@ -1,3 +1,4 @@
+using FinanceApp.Services;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -27,15 +28,25 @@ public abstract partial class BaseViewModel : ObservableObject, ILoadable
     protected static async Task AlertAsync(string message, string title = "Aviso")
     {
         await DialogLock.WaitAsync();
-        try { await CurrentPage.DisplayAlertAsync(title, message, "OK"); }
+        try { await CurrentPage.DisplayAlertAsync(title, message, "Aceptar"); }
         finally { DialogLock.Release(); }
     }
 
-    protected static async Task<bool> ConfirmAsync(string message, string title = "Confirmar")
+    protected static async Task<bool> ConfirmAsync(string message, string title = "Confirmar", string accept = "Sí", string cancel = "No")
     {
         await DialogLock.WaitAsync();
-        try { return await CurrentPage.DisplayAlertAsync(title, message, "Sí", "No"); }
+        try { return await CurrentPage.DisplayAlertAsync(title, message, accept, cancel); }
         finally { DialogLock.Release(); }
+    }
+
+    /// <summary>
+    /// Muestra un error al usuario: el mensaje de un <see cref="UserMessageException"/> tal cual;
+    /// cualquier otro, con un texto genérico (el detalle técnico se guarda en el registro de errores).
+    /// </summary>
+    protected static Task ErrorAsync(Exception ex, string title = "No se pudo completar")
+    {
+        if (ex is not UserMessageException) CrashLog.Write(ex);
+        return AlertAsync(Texts.ForUser(ex), title);
     }
 
     protected static async Task<string?> ChooseAsync(string title, params string[] options)
@@ -123,7 +134,7 @@ public abstract partial class ListViewModelBase : BaseViewModel
         }
         catch (Exception ex)
         {
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
         finally
         {
@@ -165,7 +176,7 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
         }
         catch (Exception ex)
         {
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
     }
 
@@ -177,6 +188,13 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
     protected abstract Task SaveItemAsync();
 
     protected abstract Task<bool> DeleteItemAsync();
+
+    /// <summary>Qué se elimina, para la confirmación (ej. el banco "Banco Popular").</summary>
+    protected virtual string DeleteSubject => "este registro";
+
+    /// <summary>"el banco \"Popular\"", o solo el sustantivo si no tiene nombre.</summary>
+    protected static string Named(string noun, string? name) =>
+        string.IsNullOrWhiteSpace(name) ? noun : $"{noun} \"{name.Trim()}\"";
 
     /// <summary>Ruta tras eliminar (por defecto, volver atrás).</summary>
     protected virtual string AfterDeleteRoute => "..";
@@ -197,7 +215,7 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
         }
         catch (Exception ex)
         {
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
     }
 
@@ -205,7 +223,7 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
     private async Task Delete()
     {
         if (!IsExisting) return;
-        if (!await ConfirmAsync("¿Desea eliminar este registro?")) return;
+        if (!await ConfirmAsync($"¿Eliminar {DeleteSubject}? Esta acción no se puede deshacer.", "Eliminar", "Eliminar", "Cancelar")) return;
         try
         {
             if (await DeleteItemAsync())
@@ -213,7 +231,7 @@ public abstract partial class EditViewModelBase : BaseViewModel, IQueryAttributa
         }
         catch (Exception ex)
         {
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
     }
 }

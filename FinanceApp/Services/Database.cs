@@ -56,7 +56,7 @@ public class Database
     /// <summary>Reemplaza la base de datos actual por la del respaldo (se valida antes).</summary>
     public async Task RestoreFromAsync(string source)
     {
-        if (ValidateBackup(source) is { } error) throw new InvalidOperationException(error);
+        if (ValidateBackup(source) is { } error) throw new UserMessageException(error);
 
         // Copia de seguridad de lo actual: si algo falla a mitad, se vuelve a ella.
         var safety = DatabasePath + ".antes-de-restaurar";
@@ -105,7 +105,7 @@ public class Database
             {
                 _initLock.Release();
             }
-            throw new InvalidOperationException("No se pudo abrir el respaldo. Se conservaron sus datos anteriores.", ex);
+            throw new UserMessageException("No se pudo abrir el respaldo. Se conservaron sus datos anteriores.", ex);
         }
         RaiseChanged();
     }

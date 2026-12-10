@@ -93,7 +93,7 @@
                                         <Label Text="{Binding BalanceText}" Style="{StaticResource Muted}" />
                                         <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                                             <VerticalStackLayout>
-                                                <Label Text="Tasa anual %" Style="{StaticResource FieldLabel}" />
+                                                <Label Text="Tasa anual (%)" Style="{StaticResource FieldLabel}" />
                                                 <Entry Text="{Binding Rate}" Keyboard="Numeric" Placeholder="Ej. 60" IsEnabled="{Binding RateEditable}" />
                                             </VerticalStackLayout>
                                             <VerticalStackLayout Grid.Column="1">

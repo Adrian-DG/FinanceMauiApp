@@ -64,7 +64,6 @@ public class ScheduledItem
     public string TimingText =>
         IsPostponed && Date.Date > OccurrenceDate.Date ? $"Atrasado · programado el {Money.ShortDate(OccurrenceDate)}"
         : IsPostponed ? $"Adelantado · programado el {Money.ShortDate(OccurrenceDate)}"
-        : Kind == RecurringKind.Income && MovementId == 0 && IsOverdue ? "Atrasado"
         : string.Empty;
     public bool HasTimingText => !string.IsNullOrEmpty(TimingText);
 
@@ -88,6 +87,9 @@ public class ScheduledItem
             var days = (Date.Date - DateTime.Today).Days;
             return days switch
             {
+                // Un ingreso no "vence": se espera y llega tarde.
+                < -1 when IsIncome => $"Atrasado {-days} días",
+                -1 when IsIncome => "Atrasado desde ayer",
                 < -1 => $"Vencido hace {-days} días",
                 -1 => "Venció ayer",
                 0 => "Hoy",
@@ -654,7 +656,7 @@ public class PlanningService(Database db)
     public async Task PostponeAsync(ScheduledItem item, DateTime newDate)
     {
         if (item.MovementId != 0 || item.Kind is not (RecurringKind.Income or RecurringKind.Expense))
-            throw new InvalidOperationException("Solo se pueden posponer ingresos o gastos recurrentes.");
+            throw new UserMessageException("Solo se pueden posponer ingresos o gastos recurrentes.");
 
         var original = item.OccurrenceDate.Date;
         var existing = (await db.GetAllAsync<PostponedOccurrence>())

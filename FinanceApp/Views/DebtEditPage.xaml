@@ -51,7 +51,7 @@
                         <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" />
                         <Label Text="Fecha" Style="{StaticResource FieldLabel}" />
                         <DatePicker Date="{Binding Date}" Format="dd/MM/yyyy" />
-                        <Label Text="Concepto / notas (opcional)" Style="{StaticResource FieldLabel}" />
+                        <Label Text="Notas (opcional)" Style="{StaticResource FieldLabel}" />
                         <Entry Text="{Binding Notes}" Placeholder="Ej. Préstamo para el carro" />
                     </VerticalStackLayout>
                 </Border>

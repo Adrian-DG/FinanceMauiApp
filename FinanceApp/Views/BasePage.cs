@@ -18,7 +18,7 @@ public class BasePage : ContentPage
         {
             // async void: una excepción aquí cerraría la app.
             CrashLog.Write(ex);
-            try { await DisplayAlertAsync("Error", ex.Message, "OK"); } catch { }
+            try { await DisplayAlertAsync("No se pudo cargar", Texts.ForUser(ex), "Aceptar"); } catch { }
         }
     }
 }

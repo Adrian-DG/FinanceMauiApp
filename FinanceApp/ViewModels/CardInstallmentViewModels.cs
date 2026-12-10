@@ -7,6 +7,8 @@ namespace FinanceApp.ViewModels;
 /// <summary>Compra en cuotas cargada a la línea de cuotas de una tarjeta.</summary>
 public partial class CardInstallmentEditViewModel(Database db, PlanningService planning) : EditViewModelBase
 {
+    protected override string DeleteSubject => Named("la compra en cuotas", Description);
+
     private CardInstallment _item = new();
     private CreditCard? _card;
     private BusinessCalendar? _calendar;
@@ -57,7 +59,7 @@ public partial class CardInstallmentEditViewModel(Database db, PlanningService p
         _item = IsExisting ? await db.GetAsync<CardInstallment>(Id) ?? new() : new() { CreditCardId = _cardId };
         _card = await db.GetAsync<CreditCard>(_item.CreditCardId);
         _calendar = await planning.GetCalendarAsync();
-        Title = IsExisting ? "Compra en cuotas" : "Nueva compra en cuotas";
+        Title = IsExisting ? "Editar compra en cuotas" : "Nueva compra en cuotas";
         CardName = _card?.ToString() ?? string.Empty;
         Description = _item.Description;
         Amount = _item.Amount > 0 ? Parse.Text(_item.Amount) : string.Empty;
@@ -116,7 +118,9 @@ public partial class CardInstallmentEditViewModel(Database db, PlanningService p
         if (st.Billed > 0)
             lines.Add($"Ya facturadas: {st.Billed} · por facturar: {Money.Format(st.RemainingToPay, draft.Currency)}.");
         if (draft.BilledBefore > 0)
-            lines.Add($"{draft.BilledBefore} cuota(s) se consideran ya incluidas en el saldo de la tarjeta y no se vuelven a cargar.");
+            lines.Add(draft.BilledBefore == 1
+                ? "1 cuota se considera ya incluida en el saldo de la tarjeta y no se vuelve a cargar."
+                : $"{draft.BilledBefore} cuotas se consideran ya incluidas en el saldo de la tarjeta y no se vuelven a cargar.");
         Preview = string.Join("\n", lines);
         _ = CheckLineAsync(draft, st);
     }

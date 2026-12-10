@@ -19,7 +19,7 @@ public class SimulatedRowView(SimulatedRow row, Currency currency)
     public string Number => $"Cuota {row.Number}";
     public string Date => Money.ShortDate(row.Date);
     public string Payment => Money.Format(row.AmountDue, currency);
-    public string Detail => $"Int. {Money.Format(row.Interest, currency)}  ·  Bal. {Money.Format(row.Balance, currency)}";
+    public string Detail => $"Interés {Money.Format(row.Interest, currency)}  ·  Saldo {Money.Format(row.Balance, currency)}";
     public string ExtraText =>
         string.Join("  ·  ", new[]
         {
@@ -133,7 +133,7 @@ public partial class LoanSimulatorViewModel(Database db, PlanningService plannin
         catch (Exception ex)
         {
             CrashLog.Write(ex);
-            await AlertAsync(ex.Message, "Error");
+            await ErrorAsync(ex);
         }
     }
 
@@ -238,7 +238,7 @@ public partial class LoanSimulatorViewModel(Database db, PlanningService plannin
         var balance = _base.FirstPending == 0 ? 0 : _base.Rows[_base.FirstPending - 1].Balance + _base.Rows[_base.FirstPending - 1].Principal;
         LoanInfo = _base.FirstPending == 0
             ? "Este préstamo ya está saldado."
-            : $"{Money.Format(loan.Principal, c)} al {LoanCalculator.RateSummary(loan)} · Balance actual {Money.Format(balance, c)} · "
+            : $"{Money.Format(loan.Principal, c)} al {LoanCalculator.RateSummary(loan)} · Saldo actual {Money.Format(balance, c)} · "
               + $"próxima cuota: {_base.FirstPending} de {_base.Rows.Count}";
         if (string.IsNullOrWhiteSpace(AtInstallment) || Parse.Int(AtInstallment) < _base.FirstPending)
             AtInstallment = _base.FirstPending == 0 ? string.Empty : _base.FirstPending.ToString();

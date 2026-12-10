@@ -9,6 +9,8 @@ namespace FinanceApp.ViewModels;
 /// <summary>Creación rápida y seguimiento de deudas (lo que debo / lo que me deben).</summary>
 public partial class DebtEditViewModel(Database db, PlanningService planning) : EditViewModelBase
 {
+    protected override string DeleteSubject => Named("la deuda con", Name);
+
     private Debt _item = new();
 
     public ObservableCollection<ChipOption> Directions { get; } =
@@ -49,7 +51,7 @@ public partial class DebtEditViewModel(Database db, PlanningService planning) : 
     protected override async Task LoadItemAsync()
     {
         _item = IsExisting ? await db.GetAsync<Debt>(Id) ?? new() : new();
-        Title = IsExisting ? "Deuda" : "Nueva deuda";
+        Title = IsExisting ? "Editar deuda" : "Nueva deuda";
         OnPropertyChanged(nameof(IsNew));
 
         Accounts.Clear();

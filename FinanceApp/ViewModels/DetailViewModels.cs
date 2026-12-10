@@ -29,7 +29,7 @@ public class InstallmentPlanRow(InstallmentStatus s)
     public string Detail => s.IsFinished
         ? $"Completada · {s.Rows.Count} cuotas de {Money.Format(s.Payment, s.Currency)}"
         : $"Cuota {s.Billed + 1} de {s.Rows.Count} el {Money.ShortDate(s.Next!.Cutoff)}"
-          + (s.Plan.AnnualRate > 0 ? $" · {s.Plan.AnnualRate:0.##}%" : " · sin intereses");
+          + (s.Plan.AnnualRate > 0 ? $" · {s.Plan.AnnualRate:0.##} %" : " · sin intereses");
     public string Right => Money.Format(s.Payment, s.Currency) + "/mes";
     public string RightDetail => s.IsFinished ? "✓" : "Restan " + Money.Format(s.RemainingToPay, s.Currency);
 }
@@ -195,7 +195,7 @@ public class AmortizationRowView(AmortizationRow row, Currency currency, bool sh
 {
     public string Number => row.Number.ToString();
     /// <summary>Fecha (y tasa aplicada, si el préstamo tiene tasa variable).</summary>
-    public string Date => showRate ? $"{Money.ShortDate(row.Date)} · {row.AnnualRate:0.##}%" : Money.ShortDate(row.Date);
+    public string Date => showRate ? $"{Money.ShortDate(row.Date)} · {row.AnnualRate:0.##} %" : Money.ShortDate(row.Date);
     public string Payment => Money.Format(row.Payment, currency);
     public string Interest => Money.Format(row.Interest, currency);
     public string Principal => Money.Format(row.Principal, currency);

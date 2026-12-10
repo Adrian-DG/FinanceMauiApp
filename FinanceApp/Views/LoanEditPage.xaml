@@ -56,7 +56,7 @@
                     <VerticalStackLayout Spacing="6">
                         <Label Text="Cambios de tasa (opcional)" Style="{StaticResource Strong}" />
                         <Label Style="{StaticResource Muted}" FontSize="12"
-                               Text="Si la tasa varía durante el plazo, indique desde qué mes rige cada nueva tasa. Ej.: 18.20% los primeros 36 meses → agregue un cambio a partir del mes 37. Si aún no conoce la nueva tasa, déjelo así y agréguela cuando el banco la informe; la cuota se recalcula con el saldo pendiente." />
+                               Text="Si la tasa varía durante el plazo, indique desde qué mes rige cada nueva tasa. Ej.: 18.20 % los primeros 36 meses → agregue un cambio a partir del mes 37. Si aún no conoce la nueva tasa, déjelo así y agréguela cuando el banco la informe; la cuota se recalcula con el saldo pendiente." />
                         <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding RateChanges}" IsVisible="{Binding HasRateChanges}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="vm:RateChangeRow">

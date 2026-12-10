@@ -14,7 +14,7 @@
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="2">
                         <Label Text="Compra" Style="{StaticResource Strong}" />
-                        <Label Text="Descripción" Style="{StaticResource FieldLabel}" />
+                        <Label Text="Descripción (opcional)" Style="{StaticResource FieldLabel}" />
                         <Entry Text="{Binding Description}" Placeholder="Ej. Nevera, pasajes…" />
                         <Label Text="Moneda" Style="{StaticResource FieldLabel}" IsVisible="{Binding ShowCurrency}" />
                         <Picker Title="Moneda" ItemsSource="{Binding Currencies}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedCurrency}" IsVisible="{Binding ShowCurrency}" />
@@ -28,7 +28,7 @@
                                 <Entry Text="{Binding Installments}" Keyboard="Numeric" />
                             </VerticalStackLayout>
                             <VerticalStackLayout Grid.Column="1">
-                                <Label Text="Tasa anual %" Style="{StaticResource FieldLabel}" />
+                                <Label Text="Tasa anual (%)" Style="{StaticResource FieldLabel}" />
                                 <Entry Text="{Binding AnnualRate}" Keyboard="Numeric" Placeholder="0 = sin intereses" />
                             </VerticalStackLayout>
                         </Grid>

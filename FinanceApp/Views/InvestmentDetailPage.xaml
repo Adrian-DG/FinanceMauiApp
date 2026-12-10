@@ -69,7 +69,7 @@
                 <Button Text="Actualizar valor" Command="{Binding UpdateValueCommand}" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                     <Button Text="+ Aporte" Command="{Binding AddContributionCommand}" Style="{StaticResource SecondaryButton}" />
-                    <Button Grid.Column="1" Text="Retiro" Command="{Binding AddWithdrawalCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Grid.Column="1" Text="+ Retiro" Command="{Binding AddWithdrawalCommand}" Style="{StaticResource SecondaryButton}" />
                 </Grid>
                 <Label Text="Historial" Style="{StaticResource SectionTitle}" />
             </VerticalStackLayout>

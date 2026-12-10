@@ -16,8 +16,8 @@
                     <Label Text="Crear respaldo" Style="{StaticResource Strong}" />
                     <Label Text="{Binding FolderText}" Style="{StaticResource Muted}" FontSize="13" />
                     <Label Text="{Binding LastText}" FontSize="13" />
-                    <Button Text="💾 Guardar respaldo ahora" Command="{Binding SaveCommand}" IsVisible="{Binding CanSaveToFolder}" />
-                    <Button Text="📤 Compartir respaldo (Drive, correo, WhatsApp…)" Command="{Binding ShareCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Text="Guardar respaldo ahora" Command="{Binding SaveCommand}" IsVisible="{Binding CanSaveToFolder}" />
+                    <Button Text="Compartir respaldo (Drive, correo, WhatsApp…)" Command="{Binding ShareCommand}" Style="{StaticResource SecondaryButton}" />
                     <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding CanSaveToFolder}" Margin="0,4,0,0">
                         <VerticalStackLayout VerticalOptions="Center">
                             <Label Text="Respaldo automático diario" />
@@ -33,7 +33,7 @@
                 <VerticalStackLayout Spacing="8">
                     <Label Text="Restaurar" Style="{StaticResource Strong}" />
                     <Label Text="Reemplaza todos los datos actuales por los del respaldo. Si reinstaló la app, busque el archivo en Descargas › MisFinanzas (o donde lo compartió)." Style="{StaticResource Muted}" FontSize="13" />
-                    <Button Text="📂 Restaurar desde un archivo" Command="{Binding RestoreFromFileCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Text="Restaurar desde un archivo" Command="{Binding RestoreFromFileCommand}" Style="{StaticResource SecondaryButton}" />
                     <Label Text="Respaldos de este dispositivo" Style="{StaticResource FieldLabel}" IsVisible="{Binding HasBackups}" />
                     <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding Backups}">
                         <BindableLayout.ItemTemplate>

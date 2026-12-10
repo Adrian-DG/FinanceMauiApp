@@ -77,8 +77,8 @@ public class AppLockService
     /// <summary>Activa la protección. Devuelve el código de recuperación (se muestra una sola vez).</summary>
     public string Configure(string userName, string password)
     {
-        if (string.IsNullOrWhiteSpace(userName)) throw new ArgumentException("Indique el usuario.");
-        if (ValidatePassword(password) is { } error) throw new ArgumentException(error);
+        if (string.IsNullOrWhiteSpace(userName)) throw new UserMessageException("Indique el usuario.");
+        if (ValidatePassword(password) is { } error) throw new UserMessageException(error);
         Preferences.Default.Set(KeyUser, userName.Trim());
         Preferences.Default.Set(KeyPassword, Hash(password));
         ResetAttempts();
@@ -87,7 +87,7 @@ public class AppLockService
 
     public void ChangePassword(string newPassword)
     {
-        if (ValidatePassword(newPassword) is { } error) throw new ArgumentException(error);
+        if (ValidatePassword(newPassword) is { } error) throw new UserMessageException(error);
         Preferences.Default.Set(KeyPassword, Hash(newPassword));
         ResetAttempts();
     }
