@@ -30,6 +30,7 @@
                                 <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ListViewModelBase}}, Path=OpenCommand, x:DataType=vm:ListViewModelBase}"
                                                       CommandParameter="{Binding .}" />
                             </Border.GestureRecognizers>
+                            <VerticalStackLayout Spacing="10">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                 <VerticalStackLayout Spacing="3" VerticalOptions="Center">
                                     <Label Text="{Binding Title}" Style="{StaticResource Strong}" />
@@ -52,6 +53,20 @@
                                     <Label Text="{Binding RightDetail}" IsVisible="{Binding HasRightDetail}" Style="{StaticResource Muted}" HorizontalTextAlignment="End" />
                                 </VerticalStackLayout>
                             </Grid>
+                            <VerticalStackLayout Spacing="8" IsVisible="{Binding HasUsage}" BindableLayout.ItemsSource="{Binding Usage}">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:UsageBar">
+                                        <VerticalStackLayout Spacing="4">
+                                            <ProgressBar Progress="{Binding Progress}" ProgressColor="{Binding Color}" />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <Label Text="{Binding Percent}" Style="{StaticResource Muted}" FontSize="12" />
+                                                <Label Grid.Column="1" Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" HorizontalTextAlignment="End" />
+                                            </Grid>
+                                        </VerticalStackLayout>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                            </VerticalStackLayout>
                         </Border>
                     </DataTemplate>
                 </CollectionView.ItemTemplate>

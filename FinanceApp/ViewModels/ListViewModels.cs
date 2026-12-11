@@ -88,11 +88,26 @@ public class CardsViewModel(Database db, PlanningService planning) : ListViewMod
                 Right = Money.Format(st.Dop.Current, Currency.DOP),
                 RightDetail = ledger.HasUsd ? Money.Format(st.Usd.Current, Currency.USD) : string.Empty,
                 Badge = due && st.LastCycle.PaymentDue >= DateTime.Today ? "Pago pendiente" : string.Empty,
-                Tone = st.Dop.Current > 0 ? Tone.Negative : Tone.Neutral
+                Tone = st.Dop.Current > 0 ? Tone.Negative : Tone.Neutral,
+                Usage = new[] { UsageOf(st.Dop), UsageOf(st.Usd) }.OfType<UsageBar>().ToList()
             });
         }
         Summary = $"Deuda total: {Money.Format(dop, Currency.DOP)}  ·  {Money.Format(usd, Currency.USD)}";
         return rows;
+    }
+
+    /// <summary>Consumo frente al límite de una moneda; null si la tarjeta no tiene límite en ella.
+    /// Umbrales iguales a los de Salud financiera: hasta 30 % bien, hasta 75 % atención, más es alerta.</summary>
+    private static UsageBar? UsageOf(CurrencyBalance b)
+    {
+        if (b.Limit <= 0) return null;
+        var ratio = Math.Max(0, b.Current) / b.Limit;
+        var level = ratio <= 0.3m ? HealthLevel.Good : ratio <= 0.75m ? HealthLevel.Warning : HealthLevel.Alert;
+        return new UsageBar(
+            $"{ratio * 100:N0} % del límite",
+            $"Disponible {Money.Format(Math.Max(0, b.Available), b.Currency)}",
+            (double)Math.Min(1, ratio),
+            HealthColors.For(level));
     }
 }
 

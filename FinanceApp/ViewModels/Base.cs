@@ -107,6 +107,9 @@ public class ListRow
     public string Badge { get; init; } = string.Empty;
     public Tone Tone { get; init; }
     public bool IsChild { get; init; }
+    /// <summary>Barras de uso (p. ej. consumo de una tarjeta frente a su límite).</summary>
+    public IReadOnlyList<UsageBar> Usage { get; init; } = [];
+    public bool HasUsage => Usage.Count > 0;
     public bool HasSubtitle => !string.IsNullOrEmpty(Subtitle);
     public bool HasRightDetail => !string.IsNullOrEmpty(RightDetail);
     public bool HasBadge => !string.IsNullOrEmpty(Badge);
@@ -114,6 +117,9 @@ public class ListRow
     public bool IsNegative => Tone == Tone.Negative;
     public Thickness Indent => IsChild ? new Thickness(24, 0, 0, 0) : new Thickness(0);
 }
+
+/// <summary>Barra de uso con su porcentaje y un detalle a la derecha.</summary>
+public record UsageBar(string Percent, string Detail, double Progress, Color Color);
 
 /// <summary>Base para las páginas de lista (bancos, cuentas, tarjetas, préstamos, ingresos, gastos).</summary>
 public abstract partial class ListViewModelBase : BaseViewModel
