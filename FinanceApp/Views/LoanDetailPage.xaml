@@ -28,13 +28,40 @@
                 <Label Text="{Binding PaidFrom}" Style="{StaticResource Muted}" />
                 <Label Text="{Binding Totals}" Style="{StaticResource Muted}" />
                 <Label Text="{Binding PaidNote}" Style="{StaticResource Muted}" FontSize="12" />
-                <Button Text="Simular abonos a capital" Command="{Binding SimulateCommand}" Style="{StaticResource SecondaryButton}" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Text="Simular abonos" Command="{Binding SimulateCommand}" Style="{StaticResource SecondaryButton}" />
+                    <Button Grid.Column="1" Text="Abonar a capital" Command="{Binding PrepayCommand}" IsEnabled="{Binding CanPrepay}" />
+                </Grid>
+
+                <VerticalStackLayout IsVisible="{Binding HasPrepayments}" Spacing="6">
+                    <Label Text="Abonos realizados" Style="{StaticResource SectionTitle}" />
+                    <Border Style="{StaticResource Card}">
+                        <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Prepayments}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LoanPrepaymentRow">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <VerticalStackLayout>
+                                            <Label Text="{Binding Title}" Style="{StaticResource Strong}" FontSize="14" />
+                                            <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" />
+                                        </VerticalStackLayout>
+                                        <Button Grid.Column="1" Text="Anular" Style="{StaticResource SecondaryButton}" FontSize="12" Padding="10,4" MinimumHeightRequest="34" VerticalOptions="Center"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:LoanDetailViewModel}}, Path=UndoPrepaymentCommand, x:DataType=vm:LoanDetailViewModel}"
+                                                CommandParameter="{Binding .}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </Border>
+                </VerticalStackLayout>
+
                 <Label Text="Tabla de amortización" Style="{StaticResource SectionTitle}" />
             </VerticalStackLayout>
         </CollectionView.Header>
         <CollectionView.ItemTemplate>
             <DataTemplate x:DataType="vm:AmortizationRowView">
-                <Grid Padding="16,8" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Opacity="{Binding Opacity}">
+                <Grid Padding="16,8" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Opacity="{Binding Opacity}">
+                    <Label Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Extra}" IsVisible="{Binding HasExtra}" FontSize="12" FontFamily="OpenSansSemibold"
+                           TextColor="{AppThemeBinding Light={StaticResource Positive}, Dark={StaticResource PositiveDark}}" />
                     <Label Text="{Binding Number, StringFormat='Cuota {0}'}" Style="{StaticResource Strong}" FontSize="14" />
                     <Label Grid.Column="1" Text="{Binding Payment}" Style="{StaticResource Strong}" FontSize="14" />
                     <Label Grid.Row="1" Text="{Binding Date}" Style="{StaticResource Muted}" FontSize="12" />

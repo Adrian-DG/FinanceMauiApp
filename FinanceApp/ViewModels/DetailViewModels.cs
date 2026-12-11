@@ -269,19 +269,40 @@ public class AmortizationRowView(AmortizationRow row, Currency currency, bool sh
     public string Number => row.Number.ToString();
     /// <summary>Fecha (y tasa aplicada, si el préstamo tiene tasa variable).</summary>
     public string Date => showRate ? $"{Money.ShortDate(row.Date)} · {row.AnnualRate:0.##} %" : Money.ShortDate(row.Date);
-    public string Payment => Money.Format(row.Payment, currency);
+    public string Payment => row.IsPayoff ? "Saldado" : Money.Format(row.Payment, currency);
     public string Interest => Money.Format(row.Interest, currency);
     public string Principal => Money.Format(row.Principal, currency);
     public string Balance => Money.Format(row.Balance, currency);
     public bool IsPaid => row.IsPaid;
     public double Opacity => row.IsPaid ? 0.5 : 1.0;
+    /// <summary>Abono a capital realizado antes de esta cuota.</summary>
+    public string Extra => row.IsPayoff
+        ? $"Abono a capital {Money.Format(row.ExtraPrincipal, currency)}: saldó el préstamo"
+        : $"Antes de esta cuota: abono a capital {Money.Format(row.ExtraPrincipal, currency)}";
+    public bool HasExtra => row.ExtraPrincipal > 0;
+}
+
+/// <summary>Abono a capital realizado (en el detalle del préstamo).</summary>
+public class LoanPrepaymentRow(LoanPrepayment p, Currency currency, string account)
+{
+    public LoanPrepayment Prepayment { get; } = p;
+    public string Title => $"{Money.Format(Prepayment.Amount, currency)} · {Money.ShortDate(Prepayment.Date)}";
+    public string Detail => string.Join(" · ", new[]
+    {
+        Prepayment.Strategy == ExtraPaymentStrategy.ReduceTerm ? "Reduce plazo" : "Reduce cuota",
+        $"antes de la cuota {Prepayment.BeforeInstallment}",
+        $"desde {account}",
+        string.IsNullOrWhiteSpace(Prepayment.Notes) ? null : Prepayment.Notes
+    }.Where(x => x is not null));
 }
 
 public partial class LoanDetailViewModel(Database db, PlanningService planning) : BaseViewModel, IQueryAttributable
 {
     private int _id;
+    private Loan? _loan;
 
     public ObservableCollection<AmortizationRowView> Schedule { get; } = [];
+    public ObservableCollection<LoanPrepaymentRow> Prepayments { get; } = [];
 
     [ObservableProperty] public partial string Summary { get; set; } = string.Empty;
     [ObservableProperty] public partial string Payment { get; set; } = string.Empty;
@@ -290,16 +311,18 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
     [ObservableProperty] public partial string Totals { get; set; } = string.Empty;
     [ObservableProperty] public partial string PaidFrom { get; set; } = string.Empty;
     [ObservableProperty] public partial string PaidNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasPrepayments { get; set; }
+    [ObservableProperty] public partial bool CanPrepay { get; set; }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query) =>
         _id =query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
 
     public override async Task LoadAsync()
     {
-        var loan = await db.GetAsync<Loan>(_id);
+        var loan = _loan = await db.GetAsync<Loan>(_id);
         if (loan is null) return;
         var bank = loan.BankId == 0 ? null : await db.GetAsync<Bank>(loan.BankId);
-        var schedule = LoanCalculator.Schedule(loan, await planning.GetCalendarAsync(), await planning.GetLoanPaidPredicateAsync(loan));
+        var schedule = await planning.GetLoanScheduleAsync(loan);
         var c = loan.Currency;
 
         Title = loan.Name;
@@ -308,9 +331,11 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
         // Con tasa variable la cuota cambia: mostrar la de la próxima cuota pendiente.
         Payment = Money.Format(LoanCalculator.CurrentPayment(schedule, loan), c);
         var showRate = LoanCalculator.HasVariableRate(loan);
-        Balance = Money.Format(LoanCalculator.CurrentBalance(schedule, loan), c);
+        var balance = LoanCalculator.CurrentBalance(schedule, loan);
+        Balance = Money.Format(balance, c);
         var next = schedule.FirstOrDefault(r => !r.IsPaid);
         NextPayment = next is null ? "Préstamo saldado" : $"{Money.Date(next.Date)} (cuota {next.Number} de {schedule.Count})";
+        CanPrepay = next is not null && balance > 0;
         var account = await db.GetAsync<SavingsAccount>(loan.AccountId);
         PaidFrom = account is null ? "Sin cuenta de pago asignada" : $"Se paga desde: {account.Name}";
         PaidNote = "Las cuotas se confirman desde Inicio › Por confirmar. " + (loan.PaidInstallments is { } k and > 0
@@ -318,7 +343,15 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
             : loan.PaidInstallments is 0 ? "Se registró sin cuotas pagadas."
             : "Las cuotas anteriores al último mes se consideran pagadas.");
         var totalInterest = schedule.Sum(r => r.Interest);
-        Totals = $"Total intereses: {Money.Format(totalInterest, c)} · Total a pagar: {Money.Format(schedule.Sum(r => r.Payment), c)}";
+        var totalExtra = schedule.Sum(r => r.ExtraPrincipal);
+        Totals = $"Total intereses: {Money.Format(totalInterest, c)} · Total a pagar: {Money.Format(schedule.Sum(r => r.Payment) + totalExtra, c)}"
+                 + (totalExtra > 0 ? $" (incluye {Money.Format(totalExtra, c)} en abonos)" : string.Empty);
+
+        var accounts = (await db.GetAllAsync<SavingsAccount>()).ToDictionary(a => a.Id, a => a.Name);
+        Prepayments.Clear();
+        foreach (var p in (await db.GetLoanPrepaymentsAsync(loan.Id)).OrderByDescending(p => p.Date).ThenByDescending(p => p.Id))
+            Prepayments.Add(new LoanPrepaymentRow(p, c, accounts.GetValueOrDefault(p.AccountId, "cuenta eliminada")));
+        HasPrepayments = Prepayments.Count > 0;
 
         Schedule.Clear();
         foreach (var r in schedule)
@@ -330,5 +363,28 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
 
     [RelayCommand]
     private Task Simulate() => GoToAsync($"{Routes.LoanSimulator}?id={_id}");
-}
 
+    [RelayCommand]
+    private Task Prepay() => GoToAsync($"{Routes.LoanPrepayment}?loanId={_id}");
+
+    [RelayCommand]
+    private async Task UndoPrepayment(LoanPrepaymentRow? row)
+    {
+        if (row is null || _loan is null) return;
+        var ok = await ConfirmAsync(
+            $"¿Anular el abono de {row.Title}? Se elimina el gasto de la cuenta (el dinero vuelve a su saldo) "
+            + "y la tabla de amortización vuelve a calcularse sin este abono.",
+            "Anular abono", "Anular", "Cancelar");
+        if (!ok) return;
+        try
+        {
+            await db.DeleteLoanPrepaymentAsync(row.Prepayment);
+            Toast.Show("Abono anulado");
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            await ErrorAsync(ex);
+        }
+    }
+}

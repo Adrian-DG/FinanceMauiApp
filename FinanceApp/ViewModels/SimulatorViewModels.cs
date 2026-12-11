@@ -216,6 +216,16 @@ public partial class LoanSimulatorViewModel(Database db, PlanningService plannin
         return SafeRecalculateAsync(resetExtras: false);
     }
 
+    /// <summary>Lleva al registro de un abono real, con el primer abono a capital simulado como propuesta.</summary>
+    [RelayCommand]
+    private Task RegisterRealPrepayment()
+    {
+        if (SelectedLoan is null) return Task.CompletedTask;
+        var first = Extras.Select(e => e.Extra).FirstOrDefault(e => e.Type == ExtraPaymentType.Capital);
+        var amount = first is null ? string.Empty : $"&amount={Parse.Text(first.Amount)}";
+        return GoToAsync($"{Routes.LoanPrepayment}?loanId={SelectedLoan.Id}&strategy={(int)Strategy}{amount}");
+    }
+
     [RelayCommand]
     private Task OpenLoan() => SelectedLoan is null ? Task.CompletedTask : GoToAsync($"{Routes.LoanDetail}?id={SelectedLoan.Id}");
 
@@ -232,8 +242,9 @@ public partial class LoanSimulatorViewModel(Database db, PlanningService plannin
         var isPaid = await planning.GetLoanPaidPredicateAsync(loan);
         var c = loan.Currency;
         var semi = loan.Frequency == LoanFrequency.SemiMonthly;
-        _base = LoanSimulator.Simulate(loan, cal, [], Strategy, isPaid);
-        var sim = LoanSimulator.Simulate(loan, cal, Extras.Select(e => e.Extra), Strategy, isPaid);
+        var done = await db.GetLoanPrepaymentsAsync(loan.Id);
+        _base = LoanSimulator.Simulate(loan, cal, [], Strategy, isPaid, done);
+        var sim = LoanSimulator.Simulate(loan, cal, Extras.Select(e => e.Extra), Strategy, isPaid, done);
 
         var balance = _base.FirstPending == 0 ? 0 : _base.Rows[_base.FirstPending - 1].Balance + _base.Rows[_base.FirstPending - 1].Principal;
         LoanInfo = _base.FirstPending == 0

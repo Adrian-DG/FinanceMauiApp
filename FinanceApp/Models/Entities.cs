@@ -395,6 +395,26 @@ public class Loan : EntityBase
     public int? PaidInstallments { get; set; }
 }
 
+/// <summary>
+/// Abono extraordinario a capital realizado (y autorizado) por el usuario. Reduce el saldo antes de la cuota
+/// <see cref="BeforeInstallment"/> y, según <see cref="Strategy"/>, acorta el plazo o baja la cuota.
+/// El dinero sale de la cuenta con el movimiento <see cref="MovementId"/>.
+/// </summary>
+[Table("LoanPrepayments")]
+public class LoanPrepayment : EntityBase
+{
+    [Indexed]
+    public int LoanId { get; set; }
+    public DateTime Date { get; set; } = DateTime.Today;
+    public decimal Amount { get; set; }
+    /// <summary>Primera cuota pendiente al registrar el abono: se aplica antes de ella.</summary>
+    public int BeforeInstallment { get; set; } = 1;
+    public FinanceApp.Services.ExtraPaymentStrategy Strategy { get; set; }
+    public int AccountId { get; set; }
+    public int MovementId { get; set; }
+    public string Notes { get; set; } = string.Empty;
+}
+
 /// <summary>Base común para ingresos y gastos recurrentes.</summary>
 public abstract class RecurringItem : EntityBase
 {

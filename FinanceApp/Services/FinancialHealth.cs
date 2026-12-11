@@ -576,7 +576,7 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
         decimal loanPayments = 0, loanBalance = 0;
         foreach (var loan in await db.GetAllAsync<Loan>())
         {
-            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan));
+            var schedule = await planning.GetLoanScheduleAsync(loan, cal);
             var balance = LoanCalculator.CurrentBalance(schedule, loan);
             loanBalance += Dop(balance, loan.Currency);
             if (balance > 0)

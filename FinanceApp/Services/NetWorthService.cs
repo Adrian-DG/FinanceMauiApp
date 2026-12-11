@@ -92,10 +92,11 @@ public class NetWorthService(Database db, PlanningService planning)
         foreach (var loan in await db.GetAllAsync<Loan>())
         {
             if (loan.StartDate.Date > day) continue;
-            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan));
+            var schedule = await planning.GetLoanScheduleAsync(loan, cal);
             var balance = isToday
                 ? LoanCalculator.CurrentBalance(schedule, loan)
-                : Math.Max(0, loan.Principal - schedule.Where(r => r.IsPaid && r.Date.Date <= day).Sum(r => r.Principal));
+                : Math.Max(0, loan.Principal - schedule.Where(r => r.IsPaid && r.Date.Date <= day).Sum(r => r.Principal)
+                    - (await db.GetLoanPrepaymentsAsync(loan.Id)).Where(p => p.Date.Date <= day).Sum(p => p.Amount));
             if (balance > 0)
                 items.Add(new(NetWorthStatus.LoansGroup, loan.Name, loan.Currency, balance, true));
         }

@@ -134,7 +134,7 @@ public class DebtPlannerService(Database db, PlanningService planning)
 
         foreach (var loan in await db.GetAllAsync<Loan>())
         {
-            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan));
+            var schedule = await planning.GetLoanScheduleAsync(loan, cal);
             var balance = LoanCalculator.CurrentBalance(schedule, loan);
             if (balance <= 0) continue;
             var payment = LoanCalculator.CurrentPayment(schedule, loan) * (loan.Frequency == LoanFrequency.SemiMonthly ? 2 : 1);

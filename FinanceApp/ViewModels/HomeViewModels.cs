@@ -436,7 +436,8 @@ public partial class MoreViewModel : BaseViewModel
             new("🏛", "Préstamos", "Cuotas y amortización", Routes.Loans),
             new("🤝", "Deudas", "Lo que debo y lo que me deben", Routes.Debts),
             new("🪜", "Plan para salir de deudas", "Avalancha o bola de nieve", Routes.DebtStrategy),
-            new("🧮", "Simulador de préstamos", "¿Cuánto ahorro si abono a capital?", Routes.LoanSimulator)
+            new("🧮", "Simulador de préstamos", "¿Cuánto ahorro si abono a capital?", Routes.LoanSimulator),
+            new("🏦", "Calculadora de préstamos", "Consumo, vehicular o hipotecario: cuota, seguros y conciliación", Routes.LoanCalculator)
         ]),
         new("Patrimonio",
         [

@@ -20,6 +20,7 @@ public class CommitmentRow(CommitmentSummary summary)
         CommitmentKind.Loan => "Préstamo",
         CommitmentKind.Debt => "Deuda",
         CommitmentKind.OneTime => "Pago único",
+        CommitmentKind.Property => "Propiedad o terreno",
         _ => "Gasto"
     };
 
@@ -27,7 +28,10 @@ public class CommitmentRow(CommitmentSummary summary)
 
     public string Title => string.IsNullOrWhiteSpace(C.Name) ? KindName(C.Kind) : $"{C.Name.Trim()} · {KindName(C.Kind)}";
 
-    public string Amount => C.IsOnce ? F(Summary.PaymentAmount) : $"≈ {F(Summary.MonthlyEquivalent)}/mes";
+    public string Amount =>
+        C.IsOnce ? F(Summary.PaymentAmount)
+        : C.IsProperty && !C.HasFinancing ? (Summary.DownPaymentInstallment > 0 ? $"≈ {F(Summary.DownPaymentInstallment)}/mes" : F(Summary.Total ?? 0))
+        : $"≈ {F(Summary.MonthlyEquivalent)}/mes";
 
     public string Detail
     {
@@ -36,6 +40,20 @@ public class CommitmentRow(CommitmentSummary summary)
             var s = Summary;
             if (C.IsOnce)
                 return $"Una sola vez, el {Money.ShortDate(C.StartDate)}";
+            if (C.IsProperty)
+            {
+                var lines = new List<string>();
+                var down = $"Valor {F(C.PropertyValue)} · inicial {C.DownPaymentPercent:0.##} % ({F(C.DownPayment)})";
+                lines.Add(C.DownPaymentInstallments > 0
+                    ? down + $" en {Texts.Count(C.DownPaymentInstallments, "cuota", "cuotas")} de {F(s.DownPaymentInstallment)} desde {Money.ShortDate(C.StartDate)}"
+                    : down + $" el {Money.ShortDate(C.StartDate)}");
+                var fin = s.PaymentsOf(PaymentPart.Financing).ToList();
+                if (fin.Count > 0)
+                    lines.Add($"Financiado {F(C.Financed)}: {Texts.Count(fin.Count, "cuota", "cuotas")} {Texts.Word(fin.Count, Every, Every + "es")} de {F(s.PaymentAmount)}"
+                              + $" del {Money.ShortDate(fin[0].Date)} al {Money.ShortDate(fin[^1].Date)} · intereses {F(s.Interest)}");
+                lines.Add((C.ClosingCosts > 0 ? $"Gastos de cierre {F(C.ClosingCosts)} · " : "") + $"costo total {F(s.Total ?? 0)}");
+                return string.Join("\n", lines);
+            }
             if (C.IsLoan)
                 return $"Cuota {Every} de {F(s.PaymentAmount)} · {Texts.Count(s.Payments.Count, "cuota", "cuotas")}"
                        + (s.LastDate is { } l ? $" hasta {Money.ShortDate(l)}" : "")
@@ -68,8 +86,15 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
         new((int)CommitmentKind.Loan, "Préstamo"),
         new((int)CommitmentKind.Debt, "Deuda"),
         new((int)CommitmentKind.OneTime, "Pago único"),
+        new((int)CommitmentKind.Property, "Propiedad o terreno"),
         new((int)CommitmentKind.Other, "Otro gasto")
     ];
+    /// <summary>Inicial: 0 = de una vez, 1 = en cuotas.</summary>
+    public ObservableCollection<ChipOption> DownPaymentModes { get; } = [new(0, "De una vez"), new(1, "En cuotas")];
+    /// <summary>Gastos de cierre: 0 = % del valor, 1 = monto.</summary>
+    public ObservableCollection<ChipOption> ClosingModes { get; } = [new(0, "% del valor"), new(1, "Monto")];
+    /// <summary>Plazo del financiamiento: 0 = meses, 1 = número de pagos.</summary>
+    public ObservableCollection<ChipOption> TermModes { get; } = [new(0, "En meses"), new(1, "N.º de pagos")];
     public ObservableCollection<ChipOption> Currencies { get; } =
     [
         new((int)Currency.DOP, "RD$"),
@@ -88,15 +113,31 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
     ];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLoan), nameof(IsOnce), nameof(ShowFrequency), nameof(ShowAmount), nameof(ShowRepeat), nameof(ShowEndDate),
-        nameof(ShowCount), nameof(ShowDays), nameof(StartDateLabel), nameof(AmountLabel))]
+    [NotifyPropertyChangedFor(nameof(IsLoan), nameof(IsOnce), nameof(IsProperty), nameof(ShowFrequency), nameof(ShowAmount), nameof(ShowRepeat),
+        nameof(ShowEndDate), nameof(ShowCount), nameof(ShowDays), nameof(ShowFinancing), nameof(StartDateLabel), nameof(AmountLabel),
+        nameof(FrequencyLabel))]
     public partial CommitmentKind Kind { get; set; }
 
     [ObservableProperty] public partial Currency Currency { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowDays), nameof(AmountLabel))]
+    [NotifyPropertyChangedFor(nameof(ShowDays), nameof(AmountLabel), nameof(TermLabel))]
     public partial Frequency Frequency { get; set; } = Frequency.Monthly;
+
+    // ---- Propiedad o terreno
+    [ObservableProperty] public partial string PropertyValue { get; set; } = string.Empty;
+    [ObservableProperty] public partial string DownPaymentPercent { get; set; } = "20";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StartDateLabel))]
+    public partial bool DownPaymentInInstallments { get; set; }
+    [ObservableProperty] public partial string DownPaymentCount { get; set; } = "12";
+    [ObservableProperty] public partial bool ClosingAsAmount { get; set; }
+    [ObservableProperty] public partial string ClosingCosts { get; set; } = string.Empty;
+    [ObservableProperty] public partial DateTime FinancingStartDate { get; set; } = DateTime.Today.AddMonths(12);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TermLabel))]
+    public partial bool TermByPayments { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEndDate), nameof(ShowCount))]
@@ -119,15 +160,23 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
 
     public bool IsLoan => Kind == CommitmentKind.Loan;
     public bool IsOnce => Kind == CommitmentKind.OneTime;
+    public bool IsProperty => Kind == CommitmentKind.Property;
     public bool ShowFrequency => !IsOnce;
-    public bool ShowAmount => !IsLoan;
-    /// <summary>Frecuencia y fin: no aplican a un pago único ni a un préstamo (tiene plazo).</summary>
-    public bool ShowRepeat => !IsLoan && !IsOnce;
+    public bool ShowAmount => !IsLoan && !IsProperty;
+    /// <summary>Tasa y plazo: préstamo o financiamiento de una propiedad.</summary>
+    public bool ShowFinancing => IsLoan || IsProperty;
+    /// <summary>"Hasta cuándo": no aplica a un pago único, un préstamo ni una propiedad (tienen plazo).</summary>
+    public bool ShowRepeat => !IsLoan && !IsOnce && !IsProperty;
     public bool ShowEndDate => ShowRepeat && End == CommitmentEnd.UntilDate;
     public bool ShowCount => ShowRepeat && End == CommitmentEnd.Count;
     public bool ShowDays => !IsOnce && Frequency == Frequency.SemiMonthly;
-    public string StartDateLabel => IsLoan ? "Fecha del desembolso" : IsOnce ? "Fecha del pago" : "Primer pago";
+    public string StartDateLabel =>
+        IsLoan ? "Fecha del desembolso" : IsOnce ? "Fecha del pago"
+        : IsProperty ? (DownPaymentInInstallments ? "Primera cuota del inicial" : "Fecha del inicial")
+        : "Primer pago";
     public string AmountLabel => IsOnce ? "Monto" : Frequency == Frequency.SemiMonthly ? "Monto de cada quincena" : "Monto mensual";
+    public string FrequencyLabel => IsProperty ? "Frecuencia de las cuotas del financiamiento" : "Frecuencia de pago";
+    public string TermLabel => !TermByPayments ? "Plazo (meses)" : Frequency == Frequency.SemiMonthly ? "N.º de pagos (quincenas)" : "N.º de pagos";
 
     // ------------------------------------------------------------ Escenario y resultado
 
@@ -167,6 +216,9 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
         SelectChip(Currencies, (int)Currency);
         SelectChip(Frequencies, (int)Frequency);
         SelectChip(Ends, (int)End);
+        SelectChip(DownPaymentModes, DownPaymentInInstallments ? 1 : 0);
+        SelectChip(ClosingModes, ClosingAsAmount ? 1 : 0);
+        SelectChip(TermModes, TermByPayments ? 1 : 0);
         // Al volver a la pantalla, los datos pueden haber cambiado (nuevos gastos, saldos…).
         return _commitments.Count > 0 ? SimulateAsync() : Task.CompletedTask;
     }
@@ -216,26 +268,94 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
         SelectChip(Ends, chip.Value);
     }
 
+    [RelayCommand]
+    private void SelectDownPaymentMode(ChipOption? chip)
+    {
+        if (chip is null) return;
+        DownPaymentInInstallments = chip.Value == 1;
+        SelectChip(DownPaymentModes, chip.Value);
+    }
+
+    [RelayCommand]
+    private void SelectClosingMode(ChipOption? chip)
+    {
+        if (chip is null) return;
+        ClosingAsAmount = chip.Value == 1;
+        SelectChip(ClosingModes, chip.Value);
+    }
+
+    [RelayCommand]
+    private void SelectTermMode(ChipOption? chip)
+    {
+        if (chip is null) return;
+        TermByPayments = chip.Value == 1;
+        SelectChip(TermModes, chip.Value);
+    }
+
+    partial void OnKindChanged(CommitmentKind value) => UpdateLoanPreview();
     partial void OnPrincipalChanged(string value) => UpdateLoanPreview();
     partial void OnAnnualRateChanged(string value) => UpdateLoanPreview();
     partial void OnTermMonthsChanged(string value) => UpdateLoanPreview();
     partial void OnFrequencyChanged(Frequency value) => UpdateLoanPreview();
     partial void OnCurrencyChanged(Currency value) => UpdateLoanPreview();
+    partial void OnTermByPaymentsChanged(bool value) => UpdateLoanPreview();
+    partial void OnPropertyValueChanged(string value) => UpdateLoanPreview();
+    partial void OnDownPaymentPercentChanged(string value) => UpdateLoanPreview();
+    partial void OnDownPaymentInInstallmentsChanged(bool value) => UpdateLoanPreview();
+    partial void OnDownPaymentCountChanged(string value) => UpdateLoanPreview();
+    partial void OnClosingAsAmountChanged(bool value) => UpdateLoanPreview();
+    partial void OnClosingCostsChanged(string value) => UpdateLoanPreview();
 
+    /// <summary>Plazo en meses según lo indicado (meses o número de pagos).</summary>
+    private int? TermInMonths() =>
+        !int.TryParse(TermMonths, out var n) || n <= 0 ? null
+        : TermByPayments ? ExpenseSimulatorCalculator.TermFromPayments(n, Frequency) : n;
+
+    private decimal ClosingAmount(decimal value) =>
+        ClosingAsAmount ? Parse.Decimal(ClosingCosts) : Math.Round(value * Parse.Decimal(ClosingCosts) / 100m, 2);
+
+    /// <summary>Cálculo en vivo: cuota del préstamo, o inicial, monto financiado y cuota de una propiedad.</summary>
     private void UpdateLoanPreview()
     {
-        if (!Parse.TryDecimal(Principal, out var p) || p <= 0 || !int.TryParse(TermMonths, out var term) || term <= 0)
+        string F(decimal a) => Money.Format(a, Currency);
+        var every = Frequency == Frequency.SemiMonthly ? "quincenal" : "mensual";
+        var lines = new List<string>();
+        decimal financed;
+        if (IsProperty)
+        {
+            if (!Parse.TryDecimal(PropertyValue, out var value) || value <= 0)
+            {
+                LoanPreview = string.Empty;
+                return;
+            }
+            var pct = Math.Clamp(Parse.Decimal(DownPaymentPercent), 0, 100);
+            var down = Math.Round(value * pct / 100m, 2);
+            financed = value - down;
+            var count = Parse.Int(DownPaymentCount);
+            lines.Add($"Inicial: {F(down)}" + (DownPaymentInInstallments && count > 0 ? $" ({Texts.Count(count, "cuota", "cuotas")} de {F(Math.Round(down / count, 2))})" : "")
+                      + $" · a financiar: {F(financed)}");
+            if (ClosingAmount(value) is > 0 and var closing) lines.Add($"Gastos de cierre: {F(closing)}");
+        }
+        else if (IsLoan)
+        {
+            financed = Parse.Decimal(Principal);
+        }
+        else
         {
             LoanPreview = string.Empty;
             return;
         }
-        var rate = Parse.Decimal(AnnualRate);
-        var loan = new Loan
+
+        if (financed > 0 && TermInMonths() is { } term)
         {
-            Principal = p, AnnualRate = rate, TermMonths = term,
-            Frequency = Frequency == Frequency.SemiMonthly ? LoanFrequency.SemiMonthly : LoanFrequency.Monthly
-        };
-        LoanPreview = $"Cuota {(Frequency == Frequency.SemiMonthly ? "quincenal" : "mensual")} estimada: {Money.Format(LoanCalculator.Payment(loan), Currency)}";
+            var loan = new Loan
+            {
+                Principal = financed, AnnualRate = Parse.Decimal(AnnualRate), TermMonths = term,
+                Frequency = Frequency == Frequency.SemiMonthly ? LoanFrequency.SemiMonthly : LoanFrequency.Monthly
+            };
+            lines.Add($"Cuota {every} estimada: {F(LoanCalculator.Payment(loan))} · {Texts.Count(LoanCalculator.Installments(loan), "cuota", "cuotas")}");
+        }
+        LoanPreview = string.Join("\n", lines);
     }
 
     private void SetFormError(string message)
@@ -257,11 +377,14 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
             End = IsLoan || IsOnce ? CommitmentEnd.None : End
         };
         if (StartDate.Date < DateTime.Today)
-            return IsLoan ? "La fecha del desembolso debe ser hoy o posterior." : "La fecha del pago debe ser hoy o posterior.";
+            return IsLoan ? "La fecha del desembolso debe ser hoy o posterior."
+                : IsProperty ? "La fecha del inicial debe ser hoy o posterior."
+                : "La fecha del pago debe ser hoy o posterior.";
 
-        // Mensual: el día de la fecha indicada. Quincenal: los dos días del mes.
-        commitment.Day1 = StartDate.Day;
-        commitment.Day2 = StartDate.Day;
+        // Mensual: el día de la fecha indicada (en una propiedad, la del inicio del financiamiento). Quincenal: los dos días del mes.
+        var anchor = IsProperty ? FinancingStartDate : StartDate;
+        commitment.Day1 = anchor.Day;
+        commitment.Day2 = anchor.Day;
         if (ShowDays)
         {
             if (!int.TryParse(Day1, out var d1) || !int.TryParse(Day2, out var d2) || d1 is < 1 or > 31 || d2 is < 1 or > 31)
@@ -271,17 +394,48 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
             commitment.Day2 = Math.Max(d1, d2);
         }
 
+        // Tasa y plazo (préstamo o financiamiento de una propiedad).
+        string? Financing(SimulatedCommitment target)
+        {
+            var rate = Parse.Decimal(AnnualRate);
+            if (rate is < 0 or > 200) return "La tasa anual debe estar entre 0 y 200 %.";
+            if (TermByPayments && Frequency == Frequency.SemiMonthly && Parse.Int(TermMonths) % 2 != 0)
+                return "En pagos quincenales, el número de pagos debe ser par (dos por mes).";
+            if (TermInMonths() is not { } term || term > 480)
+                return TermByPayments ? "Indique el número de pagos (hasta 40 años)." : "El plazo debe ser de 1 a 480 meses.";
+            target.AnnualRate = rate;
+            target.TermMonths = term;
+            return null;
+        }
+
         if (IsLoan)
         {
             if (!Parse.TryDecimal(Principal, out var p) || p <= 0) return "Indique el monto del préstamo.";
-            var rate = Parse.Decimal(AnnualRate);
-            if (rate is < 0 or > 200) return "La tasa anual debe estar entre 0 y 200 %.";
-            if (!int.TryParse(TermMonths, out var term) || term is < 1 or > 480) return "El plazo debe ser de 1 a 480 meses.";
             commitment.Principal = p;
-            commitment.AnnualRate = rate;
-            commitment.TermMonths = term;
             commitment.PrincipalToAccount = PrincipalToAccount;
-            return null;
+            return Financing(commitment);
+        }
+
+        if (IsProperty)
+        {
+            if (!Parse.TryDecimal(PropertyValue, out var value) || value <= 0) return "Indique el valor de la propiedad o terreno.";
+            if (!Parse.TryDecimal(DownPaymentPercent, out var pct) || pct is < 0 or > 100) return "El inicial debe ser de 0 a 100 % del valor.";
+            commitment.PropertyValue = value;
+            commitment.DownPaymentPercent = pct;
+            if (DownPaymentInInstallments)
+            {
+                if (!int.TryParse(DownPaymentCount, out var n) || n is < 1 or > 120) return "Indique en cuántas cuotas mensuales paga el inicial (de 1 a 120).";
+                commitment.DownPaymentInstallments = n;
+            }
+            if (!string.IsNullOrWhiteSpace(ClosingCosts) && (!Parse.TryDecimal(ClosingCosts, out var cc) || cc < 0 || (!ClosingAsAmount && cc > 100)))
+                return ClosingAsAmount ? "El monto de los gastos de cierre no es válido." : "Los gastos de cierre deben ser de 0 a 100 % del valor.";
+            commitment.ClosingCosts = ClosingAmount(value);
+            if (FinancingStartDate.Date < StartDate.Date)
+                return DownPaymentInInstallments
+                    ? "El financiamiento debe empezar el día de la primera cuota del inicial o después."
+                    : "El financiamiento debe empezar el día del inicial o después.";
+            commitment.FinancingStartDate = FinancingStartDate.Date;
+            return commitment.Financed > 0 ? Financing(commitment) : null;
         }
 
         if (!Parse.TryDecimal(Amount, out var amount) || amount <= 0) return "Indique el monto del gasto.";
@@ -317,6 +471,7 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
         Name = string.Empty;
         Amount = string.Empty;
         Principal = string.Empty;
+        PropertyValue = string.Empty;
         await SimulateAsync();
         if (_result?.Commitments.LastOrDefault() is { Payments.Count: 0 })
             Toast.Show("Ese compromiso no tiene pagos en el período indicado.");
@@ -404,7 +559,7 @@ public partial class ExpenseSimulatorViewModel(ExpenseSimulatorService simulator
             parts.Add($"Nuevos pagos: {F(r.NewMonthly)}/mes"
                       + (r.PeakMonth is { } m && Rows.Count(x => !x.Summary.Commitment.IsOnce) > 1
                           ? $" (en {m.ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-DO"))}, el mes de mayor carga)" : ""));
-        if (r.OneTimeTotal > 0) parts.Add($"Pagos únicos: {F(r.OneTimeTotal)}");
+        if (r.OneTimeTotal > 0) parts.Add($"Pagos de una sola vez: {F(r.OneTimeTotal)}");
         NewPaymentsText = string.Join("\n", parts);
         BasisText = b.HasData
             ? $"Ingresos {F(b.AvgIncome)}/mes y gastos {F(b.AvgExpenses)}/mes ({b.Basis})"

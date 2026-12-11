@@ -318,6 +318,10 @@ public record AmortizationRow(int Number, DateTime Date, decimal Payment, decima
     public bool IsPaid { get; init; }
     /// <summary>Tasa anual (%) aplicada a esta cuota.</summary>
     public decimal AnnualRate { get; init; }
+    /// <summary>Abonos a capital realizados antes de esta cuota (ver <see cref="LoanPrepayment"/>).</summary>
+    public decimal ExtraPrincipal { get; init; }
+    /// <summary>Fila que solo registra el abono que saldó el préstamo (sin cuota).</summary>
+    public bool IsPayoff => Payment == 0 && ExtraPrincipal > 0;
 }
 
 /// <summary>Nueva tasa anual (%) que rige a partir de un mes del plazo (1 = primer mes).</summary>
@@ -460,20 +464,27 @@ public static class LoanCalculator
 
     /// <summary>
     /// Tabla de amortización (sistema francés). Cuando la tasa cambia, la cuota se recalcula con el
-    /// saldo pendiente, la nueva tasa y las cuotas restantes (el plazo no cambia).
+    /// saldo pendiente, la nueva tasa y las cuotas restantes.
+    /// Los abonos realizados (<paramref name="prepayments"/>) bajan el saldo antes de su cuota: con
+    /// "reducir plazo" se mantiene la cuota y el préstamo termina antes; con "reducir cuota" se recalcula
+    /// la cuota para las cuotas restantes. Si un abono salda el préstamo se agrega una fila sin cuota.
     /// </summary>
     /// <param name="isPaid">
     /// Indica si una cuota (número, fecha) está pagada. Por defecto: las primeras
     /// <see cref="Loan.PaidInstallments"/> si se indicaron; si no, las de fecha anterior a hoy.
     /// </param>
-    public static List<AmortizationRow> Schedule(Loan loan, BusinessCalendar cal, Func<int, DateTime, bool>? isPaid = null)
+    public static List<AmortizationRow> Schedule(Loan loan, BusinessCalendar cal, Func<int, DateTime, bool>? isPaid = null,
+        IEnumerable<LoanPrepayment>? prepayments = null)
     {
         isPaid ??= loan.PaidInstallments is { } k ? (n, _) => n <= k : (_, d) => d.Date < DateTime.Today;
+        var extras = (prepayments ?? []).Where(p => p.LoanId == loan.Id && p.Amount > 0)
+            .OrderBy(p => p.BeforeInstallment).ThenBy(p => p.Date).ToList();
         var rows = new List<AmortizationRow>();
         var changes = RateChanges(loan);
         var perYear = PeriodsPerYear(loan);
         var balance = loan.Principal;
         var n = Installments(loan);
+        var remaining = n;          // cuotas que faltan en el plan vigente (baja con "reducir plazo")
         decimal payment = 0;
         decimal? currentAnnual = null;
         var i = 0;
@@ -484,14 +495,39 @@ public static class LoanCalculator
             var rate = annual / 100m / perYear;
             if (currentAnnual != annual)
             {
-                payment = Pmt(balance, rate, n - i + 1);
+                payment = Pmt(balance, rate, remaining);
                 currentAnnual = annual;
             }
+
+            // Abonos realizados antes de esta cuota.
+            decimal extra = 0;
+            foreach (var p in extras.Where(p => p.BeforeInstallment == i))
+            {
+                var applied = Math.Min(p.Amount, balance);
+                balance -= applied;
+                extra += applied;
+                if (balance <= 0 || remaining <= 0) continue;
+                if (p.Strategy == ExtraPaymentStrategy.ReducePayment)
+                    payment = Pmt(balance, rate, remaining);
+                else
+                    remaining = Math.Max(1, Math.Min(remaining, LoanSimulator.Nper(balance, rate, payment)));
+            }
+            if (balance <= 0)
+            {
+                // El abono saldó el préstamo: no hay más cuotas.
+                rows.Add(new AmortizationRow(i, date, 0, 0, 0, 0) { IsPaid = true, AnnualRate = annual, ExtraPrincipal = extra });
+                break;
+            }
+
             var interest = Math.Round(balance * rate, 2);
-            var principal = i == n ? balance : payment - interest;
-            var pay = i == n ? principal + interest : payment;
+            var principal = remaining <= 1 ? balance : Math.Min(balance, payment - interest);
             balance -= principal;
-            rows.Add(new AmortizationRow(i, date, pay, interest, principal, Math.Max(0, balance)) { IsPaid = isPaid(i, date), AnnualRate = annual });
+            remaining--;
+            rows.Add(new AmortizationRow(i, date, principal + interest, interest, principal, Math.Max(0, balance))
+            {
+                IsPaid = isPaid(i, date), AnnualRate = annual, ExtraPrincipal = extra
+            });
+            if (balance <= 0) break;
         }
         return rows;
     }
@@ -511,9 +547,9 @@ public static class LoanCalculator
         return result;
     }
 
-    /// <summary>Balance pendiente: capital original menos el capital de las cuotas pagadas.</summary>
+    /// <summary>Balance pendiente: capital original menos el capital de las cuotas pagadas y los abonos realizados.</summary>
     public static decimal CurrentBalance(List<AmortizationRow> schedule, Loan loan) =>
-        Math.Max(0, loan.Principal - schedule.Where(r => r.IsPaid).Sum(r => r.Principal));
+        Math.Max(0, loan.Principal - schedule.Where(r => r.IsPaid).Sum(r => r.Principal) - schedule.Sum(r => r.ExtraPrincipal));
 }
 
 public static class RecurrenceCalculator

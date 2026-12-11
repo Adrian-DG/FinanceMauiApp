@@ -78,11 +78,13 @@ public class SimulationResult
 public static class LoanSimulator
 {
     /// <param name="isPaid">Cuotas ya pagadas (número, fecha), como en <see cref="LoanCalculator.Schedule"/>.</param>
+    /// <param name="actual">Abonos ya realizados (se aplican antes de su cuota, con su propia estrategia).</param>
     public static SimulationResult Simulate(Loan loan, BusinessCalendar cal, IEnumerable<ExtraPayment> extras,
-        ExtraPaymentStrategy strategy, Func<int, DateTime, bool>? isPaid = null)
+        ExtraPaymentStrategy strategy, Func<int, DateTime, bool>? isPaid = null, IEnumerable<LoanPrepayment>? actual = null)
     {
         isPaid ??= loan.PaidInstallments is { } k ? (n, _) => n <= k : (_, d) => d.Date < DateTime.Today;
         var extraList = extras.Where(e => e.Amount > 0).ToList();
+        var done = (actual ?? []).Where(p => p.LoanId == loan.Id && p.Amount > 0).ToList();
         var dates = LoanCalculator.PaymentDates(loan, cal).ToList();
         var n = dates.Count;
         var perYear = loan.Frequency == LoanFrequency.SemiMonthly ? 24m : 12m;
@@ -103,6 +105,18 @@ public static class LoanSimulator
                 payment = LoanCalculator.Pmt(balance, rate, remaining);
                 currentAnnual = annual;
             }
+
+            // Abonos ya realizados antes de esta cuota (forman parte del plan actual).
+            foreach (var p in done.Where(p => p.BeforeInstallment == i))
+            {
+                balance -= Math.Min(p.Amount, balance);
+                if (balance <= 0 || remaining <= 0) continue;
+                if (p.Strategy == ExtraPaymentStrategy.ReducePayment)
+                    payment = LoanCalculator.Pmt(balance, rate, remaining);
+                else
+                    remaining = Math.Max(1, Math.Min(remaining, Nper(balance, rate, payment)));
+            }
+            if (balance <= 0) break;
 
             var interest = Math.Round(balance * rate, 2);
             var principal = payment - interest;

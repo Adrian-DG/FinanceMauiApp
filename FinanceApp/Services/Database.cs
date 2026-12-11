@@ -172,6 +172,7 @@ public class Database
             await conn.CreateTableAsync<CardTransaction>();
             await conn.CreateTableAsync<CardInstallment>();
             await conn.CreateTableAsync<Loan>();
+            await conn.CreateTableAsync<LoanPrepayment>();
             await conn.CreateTableAsync<Income>();
             await conn.CreateTableAsync<RecurringExpense>();
             await conn.CreateTableAsync<Holiday>();
@@ -391,6 +392,8 @@ public class Database
                 c.Delete<CardTransaction>(m.CardTransactionId);
             if (m.InvestmentEntryId != 0)
                 c.Delete<InvestmentEntry>(m.InvestmentEntryId);
+            // Si era un abono a un préstamo, el abono deja de existir.
+            c.Execute("DELETE FROM LoanPrepayments WHERE MovementId = ?", m.Id);
             c.Delete(m);
         });
         RaiseChanged();
@@ -430,6 +433,60 @@ public class Database
             c.Execute("UPDATE AccountMovements SET ToAccountId = 0 WHERE ToAccountId = ?", account.Id);
             c.Execute("UPDATE SavingsGoals SET AccountId = 0 WHERE AccountId = ?", account.Id);
             c.Delete(account);
+        });
+        RaiseChanged();
+    }
+
+    // ------------------------------------------------------------ Abonos a préstamos
+
+    public async Task<List<LoanPrepayment>> GetLoanPrepaymentsAsync(int? loanId = null)
+    {
+        var conn = await GetConnectionAsync();
+        return loanId is { } id
+            ? await conn.Table<LoanPrepayment>().Where(p => p.LoanId == id).ToListAsync()
+            : await conn.Table<LoanPrepayment>().ToListAsync();
+    }
+
+    /// <summary>
+    /// Registra un abono a capital: el gasto en la cuenta (categoría "Préstamos" si existe) y el abono del préstamo,
+    /// en una sola transacción.
+    /// </summary>
+    public async Task RegisterLoanPrepaymentAsync(Loan loan, LoanPrepayment prepayment)
+    {
+        var conn = await GetConnectionAsync();
+        var category = await conn.Table<Category>().Where(c => c.Name == "Préstamos" && c.Kind == CategoryKind.Expense).FirstOrDefaultAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            var movement = new AccountMovement
+            {
+                AccountId = prepayment.AccountId,
+                Type = MovementType.Expense,
+                Date = prepayment.Date,
+                Amount = prepayment.Amount,
+                CategoryId = category?.Id ?? 0,
+                Description = $"Abono a capital · {loan.Name}",
+                IsConfirmed = true,
+                // Pago de préstamo (para reportes); sin OccurrenceDate: no cuenta como cuota pagada.
+                RecurringKind = RecurringKind.Loan,
+                RecurringId = loan.Id
+            };
+            c.Insert(movement);
+            prepayment.LoanId = loan.Id;
+            prepayment.MovementId = movement.Id;
+            c.Insert(prepayment);
+        });
+        RaiseChanged();
+    }
+
+    /// <summary>Anula un abono: elimina el abono y su movimiento (el dinero vuelve a la cuenta).</summary>
+    public async Task DeleteLoanPrepaymentAsync(LoanPrepayment prepayment)
+    {
+        var conn = await GetConnectionAsync();
+        await conn.RunInTransactionAsync(c =>
+        {
+            if (prepayment.MovementId != 0)
+                c.Delete<AccountMovement>(prepayment.MovementId);
+            c.Delete(prepayment);
         });
         RaiseChanged();
     }

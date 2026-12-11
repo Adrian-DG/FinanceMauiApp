@@ -112,7 +112,7 @@ public class LoansViewModel(Database db, PlanningService planning) : ListViewMod
         var rows = new List<ListRow>();
         foreach (var loan in (await db.GetAllAsync<Loan>()).OrderBy(l => l.Name))
         {
-            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan));
+            var schedule = await planning.GetLoanScheduleAsync(loan, cal);
             var balance = LoanCalculator.CurrentBalance(schedule, loan);
             var next = schedule.FirstOrDefault(r => !r.IsPaid);
             rows.Add(new ListRow

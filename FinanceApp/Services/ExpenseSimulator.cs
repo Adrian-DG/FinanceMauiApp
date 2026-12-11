@@ -10,7 +10,17 @@ public enum CommitmentKind
     Loan = 1,         // Préstamo (la cuota se calcula con capital, tasa y plazo)
     Debt = 2,         // Deuda (cuota acordada)
     OneTime = 3,      // Compra o pago único
-    Other = 4
+    Other = 4,
+    Property = 5      // Propiedad o terreno: inicial (de una vez o en cuotas), gastos de cierre y financiamiento
+}
+
+/// <summary>A qué corresponde un pago simulado.</summary>
+public enum PaymentPart
+{
+    Regular = 0,      // Pago del compromiso (o cuota de un préstamo)
+    DownPayment = 1,  // Inicial (o cuota del inicial)
+    ClosingCosts = 2, // Gastos de cierre
+    Financing = 3     // Cuota del financiamiento de una propiedad
 }
 
 /// <summary>Hasta cuándo se repite un compromiso.</summary>
@@ -48,19 +58,37 @@ public class SimulatedCommitment
     /// <summary>El capital se deposita en la cuenta (entra al flujo de caja el día del desembolso).</summary>
     public bool PrincipalToAccount { get; set; }
 
+    // ---- Propiedad o terreno (StartDate = fecha del inicial o de su primera cuota)
+    public decimal PropertyValue { get; set; }
+    /// <summary>Inicial en % del valor.</summary>
+    public decimal DownPaymentPercent { get; set; }
+    /// <summary>Cuotas mensuales del inicial (0 = se paga de una vez).</summary>
+    public int DownPaymentInstallments { get; set; }
+    /// <summary>Gastos de cierre (monto), pagados al iniciar el financiamiento.</summary>
+    public decimal ClosingCosts { get; set; }
+    /// <summary>Inicio del financiamiento (p. ej. la entrega): la primera cuota es después de esta fecha.</summary>
+    public DateTime FinancingStartDate { get; set; } = DateTime.Today;
+
+    public decimal DownPayment => Math.Round(PropertyValue * DownPaymentPercent / 100m, 2);
+    public decimal Financed => Math.Max(0, PropertyValue - DownPayment);
+
     public bool IsLoan => Kind == CommitmentKind.Loan;
-    public bool IsOnce => !IsLoan && (Kind == CommitmentKind.OneTime || Frequency == Frequency.Once);
+    public bool IsProperty => Kind == CommitmentKind.Property;
+    public bool IsOnce => !IsLoan && !IsProperty && (Kind == CommitmentKind.OneTime || Frequency == Frequency.Once);
     /// <summary>Se repite sin fecha de fin.</summary>
-    public bool IsIndefinite => !IsLoan && !IsOnce && End == CommitmentEnd.None;
-    /// <summary>Cuenta como cuota de deuda (préstamos y deudas) en el % del ingreso comprometido.</summary>
-    public bool IsDebtPayment => Kind is CommitmentKind.Loan or CommitmentKind.Debt;
+    public bool IsIndefinite => !IsLoan && !IsProperty && !IsOnce && End == CommitmentEnd.None;
+    /// <summary>Tiene una cuota calculada con tasa y plazo (préstamo o financiamiento de una propiedad).</summary>
+    public bool HasFinancing => IsLoan ? Principal > 0 : IsProperty && Financed > 0;
+    /// <summary>Cuenta como cuota de deuda (préstamos, deudas y financiamientos) en el % del ingreso comprometido.</summary>
+    public bool IsDebtPayment => Kind is CommitmentKind.Loan or CommitmentKind.Debt or CommitmentKind.Property;
 }
 
 /// <summary>Un pago de un compromiso simulado (monto positivo = sale dinero).</summary>
-public record SimulatedPayment(DateTime Date, decimal Amount, decimal Interest = 0);
+public record SimulatedPayment(DateTime Date, decimal Amount, decimal Interest = 0, PaymentPart Part = PaymentPart.Regular);
 
 /// <summary>Resumen de un compromiso simulado (en su moneda).</summary>
-/// <param name="PaymentAmount">Monto de cada pago (en un préstamo, la cuota).</param>
+/// <param name="PaymentAmount">Monto de cada pago (en un préstamo o propiedad, la cuota del financiamiento).</param>
+/// <param name="MonthlyEquivalent">Equivalente mensual del pago recurrente (en una propiedad, del financiamiento).</param>
 public record CommitmentSummary(
     SimulatedCommitment Commitment,
     IReadOnlyList<SimulatedPayment> Payments,
@@ -72,6 +100,32 @@ public record CommitmentSummary(
     /// <summary>Total a pagar (null si no tiene fin).</summary>
     public decimal? Total => Commitment.IsIndefinite ? null : Payments.Sum(p => p.Amount);
     public decimal Interest => Payments.Sum(p => p.Interest);
+
+    public IEnumerable<SimulatedPayment> PaymentsOf(PaymentPart part) => Payments.Where(p => p.Part == part);
+    public decimal TotalOf(PaymentPart part) => PaymentsOf(part).Sum(p => p.Amount);
+
+    /// <summary>Cuota mensual del inicial (0 si se paga de una vez).</summary>
+    public decimal DownPaymentInstallment =>
+        Commitment.IsProperty && Commitment.DownPaymentInstallments > 0 ? PaymentsOf(PaymentPart.DownPayment).FirstOrDefault()?.Amount ?? 0 : 0;
+
+    /// <summary>Pagos que salen de una sola vez (gasto único, inicial de una vez, gastos de cierre).</summary>
+    public decimal OneTimeAmount => Commitment.IsOnce ? Payments.Sum(p => p.Amount)
+        : Commitment.IsProperty ? TotalOf(PaymentPart.ClosingCosts) + (Commitment.DownPaymentInstallments > 0 ? 0 : TotalOf(PaymentPart.DownPayment))
+        : 0;
+
+    /// <summary>Carga mensual recurrente (en su moneda) durante el mes que empieza en <paramref name="month"/>.</summary>
+    public decimal MonthlyLoadIn(DateTime month)
+    {
+        var end = month.AddMonths(1);
+        bool Any(PaymentPart part) => Payments.Any(p => p.Part == part && p.Date >= month && p.Date < end);
+        var c = Commitment;
+        if (c.IsOnce) return 0;
+        if (c.IsProperty)
+            return (c.DownPaymentInstallments > 0 && Any(PaymentPart.DownPayment) ? DownPaymentInstallment : 0)
+                   + (Any(PaymentPart.Financing) ? MonthlyEquivalent : 0);
+        if (c.IsIndefinite) return FirstDate < end ? MonthlyEquivalent : 0;
+        return Any(PaymentPart.Regular) ? MonthlyEquivalent : 0;
+    }
 }
 
 /// <summary>Proyección de una moneda sin y con los compromisos simulados.</summary>
@@ -110,25 +164,57 @@ public static class ExpenseSimulatorCalculator
     /// <summary>Límite recomendado de cuotas de préstamos y deudas sobre el ingreso (el mismo de Salud financiera).</summary>
     public const decimal DebtRatioLimit = 0.35m;
 
+    /// <summary>Préstamo equivalente (en una propiedad, el financiamiento del monto que no cubre el inicial).</summary>
     public static Loan ToLoan(SimulatedCommitment c) => new()
     {
         Name = c.Name,
         Currency = c.Currency,
-        Principal = c.Principal,
+        Principal = c.IsProperty ? c.Financed : c.Principal,
         AnnualRate = c.AnnualRate,
         TermMonths = c.TermMonths,
-        StartDate = c.StartDate.Date,
+        StartDate = (c.IsProperty ? c.FinancingStartDate : c.StartDate).Date,
         Frequency = c.Frequency == Frequency.SemiMonthly ? LoanFrequency.SemiMonthly : LoanFrequency.Monthly,
         PaymentDay = c.Day1,
         SecondPaymentDay = c.Day2
     };
 
-    /// <summary>Pagos del compromiso. Los que no tienen fin se generan hasta <paramref name="until"/>.</summary>
+    /// <summary>Plazo en meses a partir de un número de pagos (null si en quincenal no es par).</summary>
+    public static int? TermFromPayments(int payments, Frequency frequency) =>
+        frequency == Frequency.SemiMonthly ? (payments % 2 == 0 ? payments / 2 : null) : payments;
+
+    /// <summary>Cuotas mensuales del inicial: monto repartido en partes iguales (la última lleva los centavos).</summary>
+    public static List<SimulatedPayment> DownPaymentSchedule(SimulatedCommitment c)
+    {
+        var total = c.DownPayment;
+        if (total <= 0) return [];
+        if (c.DownPaymentInstallments <= 0)
+            return [new SimulatedPayment(c.StartDate.Date, total, Part: PaymentPart.DownPayment)];
+
+        var n = c.DownPaymentInstallments;
+        var each = Math.Round(total / n, 2, MidpointRounding.AwayFromZero);
+        var item = new RecurringExpense { Frequency = Frequency.Monthly, StartDate = c.StartDate.Date, Day1 = c.StartDate.Day, Day2 = c.StartDate.Day };
+        return RecurrenceCalculator.Occurrences(item, c.StartDate.Date, c.StartDate.Date.AddYears(50)).Take(n)
+            .Select((d, i) => new SimulatedPayment(d, i == n - 1 ? total - each * (n - 1) : each, Part: PaymentPart.DownPayment))
+            .ToList();
+    }
+
+    /// <summary>Pagos del compromiso, por fecha. Los que no tienen fin se generan hasta <paramref name="until"/>.</summary>
     public static List<SimulatedPayment> Payments(SimulatedCommitment c, BusinessCalendar cal, DateTime until)
     {
         if (c.IsLoan)
             return LoanCalculator.Schedule(ToLoan(c), cal, (_, _) => false)
                 .Select(r => new SimulatedPayment(r.Date, r.Payment, r.Interest)).ToList();
+
+        if (c.IsProperty)
+        {
+            var list = DownPaymentSchedule(c);
+            if (c.ClosingCosts > 0)
+                list.Add(new SimulatedPayment(c.FinancingStartDate.Date, c.ClosingCosts, Part: PaymentPart.ClosingCosts));
+            if (c.HasFinancing)
+                list.AddRange(LoanCalculator.Schedule(ToLoan(c), cal, (_, _) => false)
+                    .Select(r => new SimulatedPayment(r.Date, r.Payment, r.Interest, PaymentPart.Financing)));
+            return list.OrderBy(p => p.Date).ThenBy(p => p.Part).ToList();
+        }
 
         if (c.IsOnce)
             return [new SimulatedPayment(c.StartDate.Date, c.Amount)];
@@ -157,10 +243,10 @@ public static class ExpenseSimulatorCalculator
     {
         var payments = Payments(c, cal, until);
         decimal payment, monthly;
-        if (c.IsLoan)
+        if (c.IsLoan || c.IsProperty)
         {
             var loan = ToLoan(c);
-            payment = LoanCalculator.Payment(loan);
+            payment = c.HasFinancing ? LoanCalculator.Payment(loan) : 0;
             monthly = payment * (loan.Frequency == LoanFrequency.SemiMonthly ? 2 : 1);
         }
         else
@@ -172,8 +258,8 @@ public static class ExpenseSimulatorCalculator
     }
 
     /// <summary>
-    /// Mes de mayor carga: suma de los equivalentes mensuales (RD$) de los compromisos recurrentes que tienen
-    /// pagos en cada mes, a partir de <paramref name="today"/>. Devuelve el mes con la suma más alta.
+    /// Mes de mayor carga: suma de la carga mensual (RD$) de los compromisos recurrentes en cada mes, a partir
+    /// de <paramref name="today"/> (cuotas del inicial y del financiamiento por separado). Devuelve el mes más alto.
     /// </summary>
     public static (decimal Amount, DateTime? Month) PeakMonthly(IReadOnlyList<CommitmentSummary> items, DateTime today, Func<decimal, Currency, decimal> toDop)
     {
@@ -187,10 +273,7 @@ public static class ExpenseSimulatorCalculator
         DateTime? bestMonth = null;
         for (var m = first; m <= last; m = m.AddMonths(1))
         {
-            var end = m.AddMonths(1);
-            var sum = recurring
-                .Where(s => s.Payments.Any(p => p.Date >= m && p.Date < end) || (s.Commitment.IsIndefinite && s.FirstDate < end))
-                .Sum(s => toDop(s.MonthlyEquivalent, s.Commitment.Currency));
+            var sum = recurring.Sum(s => toDop(s.MonthlyLoadIn(m), s.Commitment.Currency));
             if (sum > best)
             {
                 best = sum;
@@ -223,10 +306,19 @@ public static class ExpenseSimulatorCalculator
                 Date = c.StartDate.Date, Concept = $"{name}: desembolso (simulación)", Currency = c.Currency, Amount = c.Principal
             };
         foreach (var p in s.Payments)
+        {
+            var part = p.Part switch
+            {
+                PaymentPart.DownPayment => c.DownPaymentInstallments > 0 ? ": cuota del inicial" : ": inicial",
+                PaymentPart.ClosingCosts => ": gastos de cierre",
+                PaymentPart.Financing => ": cuota",
+                _ => ""
+            };
             yield return new ScheduledItem
             {
-                Date = p.Date, Concept = $"{name} (simulación)", Currency = c.Currency, Amount = -p.Amount
+                Date = p.Date, Concept = $"{name}{part} (simulación)", Currency = c.Currency, Amount = -p.Amount
             };
+        }
     }
 
     /// <summary>Semáforo, veredicto y hallazgos del escenario.</summary>
@@ -324,7 +416,7 @@ public class ExpenseSimulatorService(FinancialHealthService health, CashFlowServ
         var (newMonthly, peakMonth) = ExpenseSimulatorCalculator.PeakMonthly(items, today, Dop);
         var newDebtMonthly = items.Where(s => s.Commitment.IsDebtPayment && !s.Commitment.IsOnce)
             .Sum(s => Dop(s.MonthlyEquivalent, s.Commitment.Currency));
-        var oneTime = items.Where(s => s.Commitment.IsOnce).Sum(s => Dop(s.Payments.Sum(p => p.Amount), s.Commitment.Currency));
+        var oneTime = items.Sum(s => Dop(s.OneTimeAmount, s.Commitment.Currency));
 
         var income = baseline.AvgIncome;
         var surplusBefore = income - baseline.AvgExpenses - baseline.DebtInstallments;

@@ -74,7 +74,7 @@
 
                     <!-- Frecuencia (no aplica a un pago único) -->
                     <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowFrequency}">
-                        <Label Text="Frecuencia de pago" Style="{StaticResource FieldLabel}" />
+                        <Label Text="{Binding FrequencyLabel}" Style="{StaticResource FieldLabel}" />
                         <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Frequencies}">
                             <BindableLayout.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ChipOption">
@@ -100,17 +100,96 @@
                         <Entry Text="{Binding Amount}" Style="{StaticResource AmountEntry}" />
                     </VerticalStackLayout>
 
-                    <!-- Préstamo -->
-                    <VerticalStackLayout Spacing="4" IsVisible="{Binding IsLoan}">
-                        <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
-                            <Label Text="Monto del préstamo" Style="{StaticResource FieldLabel}" />
-                            <Label Grid.Column="1" Text="Tasa anual %" Style="{StaticResource FieldLabel}" />
-                            <Label Grid.Column="2" Text="Plazo (meses)" Style="{StaticResource FieldLabel}" />
-                            <Entry Grid.Row="1" Text="{Binding Principal}" Style="{StaticResource AmountEntry}" />
-                            <Entry Grid.Row="1" Grid.Column="1" Text="{Binding AnnualRate}" Keyboard="Numeric" Placeholder="Ej. 14.5" />
-                            <Entry Grid.Row="1" Grid.Column="2" Text="{Binding TermMonths}" Keyboard="Numeric" />
+                    <!-- Propiedad o terreno: valor e inicial -->
+                    <VerticalStackLayout Spacing="6" IsVisible="{Binding IsProperty}">
+                        <Grid ColumnDefinitions="2*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                            <Label Text="Valor de la propiedad" Style="{StaticResource FieldLabel}" />
+                            <Label Grid.Column="1" Text="Inicial %" Style="{StaticResource FieldLabel}" />
+                            <Entry Grid.Row="1" Text="{Binding PropertyValue}" Style="{StaticResource AmountEntry}" />
+                            <Entry Grid.Row="1" Grid.Column="1" Text="{Binding DownPaymentPercent}" Keyboard="Numeric" Placeholder="Ej. 20" />
                         </Grid>
-                        <Label Text="{Binding LoanPreview}" FontFamily="OpenSansSemibold" FontSize="13" />
+                        <Label Text="¿Cómo paga el inicial?" Style="{StaticResource FieldLabel}" />
+                        <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding DownPaymentModes}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipOption">
+                                    <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ExpenseSimulatorViewModel}}, Path=SelectDownPaymentModeCommand, x:DataType=vm:ExpenseSimulatorViewModel}"
+                                            CommandParameter="{Binding .}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                                <Setter Property="TextColor" Value="White" />
+                                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                        <VerticalStackLayout Spacing="4" IsVisible="{Binding DownPaymentInInstallments}">
+                            <Label Text="Cuotas mensuales del inicial" Style="{StaticResource FieldLabel}" />
+                            <Entry Text="{Binding DownPaymentCount}" Keyboard="Numeric" Placeholder="Ej. 18" />
+                            <Label Text="Común en proyectos en planos: el inicial se paga durante la construcción." Style="{StaticResource Muted}" FontSize="12" />
+                        </VerticalStackLayout>
+
+                        <Label Text="Gastos de cierre (opcional)" Style="{StaticResource FieldLabel}" />
+                        <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding ClosingModes}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipOption">
+                                    <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ExpenseSimulatorViewModel}}, Path=SelectClosingModeCommand, x:DataType=vm:ExpenseSimulatorViewModel}"
+                                            CommandParameter="{Binding .}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                                <Setter Property="TextColor" Value="White" />
+                                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                        <Entry Text="{Binding ClosingCosts}" Keyboard="Numeric" Placeholder="Ej. 3" />
+                        <Label Text="Impuesto de transferencia, honorarios legales, tasación… Se pagan al iniciar el financiamiento." Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
+
+                    <!-- Préstamo: monto -->
+                    <VerticalStackLayout Spacing="4" IsVisible="{Binding IsLoan}">
+                        <Label Text="Monto del préstamo" Style="{StaticResource FieldLabel}" />
+                        <Entry Text="{Binding Principal}" Style="{StaticResource AmountEntry}" />
+                    </VerticalStackLayout>
+
+                    <!-- Tasa y plazo (préstamo o financiamiento) -->
+                    <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowFinancing}">
+                        <Label Text="Plazo del financiamiento" Style="{StaticResource FieldLabel}" />
+                        <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding TermModes}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ChipOption">
+                                    <Button Text="{Binding Name}" Style="{StaticResource Chip}"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:ExpenseSimulatorViewModel}}, Path=SelectTermModeCommand, x:DataType=vm:ExpenseSimulatorViewModel}"
+                                            CommandParameter="{Binding .}">
+                                        <Button.Triggers>
+                                            <DataTrigger TargetType="Button" Binding="{Binding IsSelected}" Value="True">
+                                                <Setter Property="BackgroundColor" Value="{StaticResource Primary}" />
+                                                <Setter Property="TextColor" Value="White" />
+                                                <Setter Property="BorderColor" Value="{StaticResource Primary}" />
+                                            </DataTrigger>
+                                        </Button.Triggers>
+                                    </Button>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                        <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                            <Label Text="Tasa anual %" Style="{StaticResource FieldLabel}" />
+                            <Label Grid.Column="1" Text="{Binding TermLabel}" Style="{StaticResource FieldLabel}" />
+                            <Entry Grid.Row="1" Text="{Binding AnnualRate}" Keyboard="Numeric" Placeholder="Ej. 12.5" />
+                            <Entry Grid.Row="1" Grid.Column="1" Text="{Binding TermMonths}" Keyboard="Numeric" />
+                        </Grid>
+                    </VerticalStackLayout>
+                    <Label Text="{Binding LoanPreview}" IsVisible="{Binding ShowFinancing}" FontFamily="OpenSansSemibold" FontSize="13" />
+
+                    <VerticalStackLayout Spacing="4" IsVisible="{Binding IsLoan}">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <Label Text="El dinero del préstamo entra a mi cuenta" VerticalOptions="Center" />
                             <Switch Grid.Column="1" IsToggled="{Binding PrincipalToAccount}" />
@@ -122,6 +201,11 @@
                     <!-- Fechas -->
                     <Label Text="{Binding StartDateLabel}" Style="{StaticResource FieldLabel}" />
                     <DatePicker Date="{Binding StartDate}" Format="dd/MM/yyyy" />
+                    <VerticalStackLayout Spacing="4" IsVisible="{Binding IsProperty}">
+                        <Label Text="Inicio del financiamiento (entrega)" Style="{StaticResource FieldLabel}" />
+                        <DatePicker Date="{Binding FinancingStartDate}" Format="dd/MM/yyyy" />
+                        <Label Text="La primera cuota del financiamiento es después de esta fecha." Style="{StaticResource Muted}" FontSize="12" />
+                    </VerticalStackLayout>
 
                     <VerticalStackLayout Spacing="4" IsVisible="{Binding ShowDays}">
                         <Label Text="Días de pago de la quincena" Style="{StaticResource FieldLabel}" />

@@ -212,6 +212,11 @@ public class PlanningService(Database db)
             : (_, d) => d.Date < since || handled.Contains(Key(RecurringKind.Loan, loanId, d.Date));
     }
 
+    /// <summary>Tabla de amortización de un préstamo con sus cuotas pagadas y los abonos realizados.</summary>
+    public async Task<List<AmortizationRow>> GetLoanScheduleAsync(Loan loan, BusinessCalendar? cal = null) =>
+        LoanCalculator.Schedule(loan, cal ?? await GetCalendarAsync(), await GetLoanPaidPredicateAsync(loan),
+            await db.GetLoanPrepaymentsAsync(loan.Id));
+
     /// <summary>Todo lo programado y no confirmado entre <paramref name="from"/> y <paramref name="to"/>.</summary>
     public async Task<List<ScheduledItem>> GetScheduledAsync(DateTime from, DateTime to)
     {
@@ -299,10 +304,12 @@ public class PlanningService(Database db)
         }
 
         // Cuotas de préstamos
+        var prepayments = await db.GetLoanPrepaymentsAsync();
         foreach (var loan in await db.GetAllAsync<Loan>())
         {
-            foreach (var row in LoanCalculator.Schedule(loan, cal))
+            foreach (var row in LoanCalculator.Schedule(loan, cal, prepayments: prepayments))
             {
+                if (row.IsPayoff) continue;
                 if (row.Date < from || row.Date > to || row.Date < PendingSince) continue;
                 if (loan.PaidInstallments is { } paid && row.Number <= paid) continue; // pagada antes de registrarlo
                 if (handled.Contains(Key(RecurringKind.Loan, loan.Id, row.Date))) continue;
