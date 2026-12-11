@@ -15,6 +15,8 @@
                     <Label Text="Préstamo" Style="{StaticResource Strong}" />
                     <Label Text="Nombre" Style="{StaticResource FieldLabel}" />
                     <Entry views:FieldError.Name="Name" Text="{Binding Name}" Placeholder="Ej. Préstamo vehículo" />
+                    <Label Text="Tipo de préstamo" Style="{StaticResource FieldLabel}" />
+                    <Picker views:FieldError.Name="SelectedLoanType" Title="Tipo de préstamo" ItemsSource="{Binding LoanTypes}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedLoanType}" />
                     <Label Text="Banco (opcional)" Style="{StaticResource FieldLabel}" />
                     <Picker views:FieldError.Name="SelectedBank" Title="Seleccione un banco" ItemsSource="{Binding Banks}" ItemDisplayBinding="{Binding Name, x:DataType=models:Bank}" SelectedItem="{Binding SelectedBank}" />
                     <Label Text="Moneda" Style="{StaticResource FieldLabel}" />
@@ -46,6 +48,19 @@
                     <Label Text="Cuota que paga (por pago)" Style="{StaticResource FieldLabel}" IsVisible="{Binding IsPaymentMode}" />
                     <Entry views:FieldError.Name="KnownPayment" Text="{Binding KnownPayment}" Style="{StaticResource AmountEntry}" IsVisible="{Binding IsPaymentMode}" />
                     <Label Text="La tasa se calcula a partir del monto, la cuota y el plazo. Use la cuota de capital e intereses (sin seguros ni cargos)." Style="{StaticResource Muted}" FontSize="12" IsVisible="{Binding IsPaymentMode}" />
+                    <Label Text="Cálculo de intereses" Style="{StaticResource FieldLabel}" />
+                    <Picker views:FieldError.Name="SelectedInterestMethod" Title="Cálculo de intereses" ItemsSource="{Binding InterestMethods}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding SelectedInterestMethod}" />
+                    <Label Text="Los bancos en RD cobran los intereses por los días reales de cada mes (base 360): febrero paga menos interés que marzo. Elija la otra opción solo si su banco divide la tasa entre 12." Style="{StaticResource Muted}" FontSize="12" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="4" Margin="0,8,0,0">
+                        <CheckBox IsChecked="{Binding HasOtherCharges}" VerticalOptions="Center" />
+                        <Label Grid.Column="1" Text="La cuota que cobra el banco es distinta a la calculada con la tasa (incluye seguros o comisiones)" VerticalOptions="Center" />
+                    </Grid>
+                    <VerticalStackLayout IsVisible="{Binding HasOtherCharges}" Spacing="2">
+                        <Label Text="Cuota que cobra el banco" Style="{StaticResource FieldLabel}" />
+                        <Entry views:FieldError.Name="BankPayment" Text="{Binding BankPayment}" Style="{StaticResource AmountEntry}" Placeholder="Ej. 12,829.94" />
+                        <Label Text="{Binding OtherChargesHint}" Style="{StaticResource Muted}" FontSize="12" />
+                        <Button Text="Usar días reales / 360 (sin otros cargos)" Command="{Binding UseActualDaysCommand}" IsVisible="{Binding SuggestActualDays}" Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" />
+                    </VerticalStackLayout>
                     <Label Text="Plazo (meses)" Style="{StaticResource FieldLabel}" />
                     <Entry views:FieldError.Name="TermMonths" Text="{Binding TermMonths}" Keyboard="Numeric" />
                     <Label Text="Fecha de desembolso" Style="{StaticResource FieldLabel}" />

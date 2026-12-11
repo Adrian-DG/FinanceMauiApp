@@ -122,7 +122,7 @@ public class LoansViewModel(Database db, PlanningService planning) : ListViewMod
                 Subtitle = $"{banks.GetValueOrDefault(loan.BankId, "Sin banco")} · {(next?.AnnualRate ?? loan.AnnualRate):0.##} %"
                          + (LoanCalculator.HasVariableRate(loan) ? " (variable)" : "") + $" · {loan.TermMonths} meses\n"
                          + (next is null ? "Saldado" : $"Próxima cuota: {Money.Date(next.Date)}"),
-                Right = Money.Format(LoanCalculator.CurrentPayment(schedule, loan), loan.Currency),
+                Right = Money.Format(LoanCalculator.CurrentTotalPayment(schedule, loan), loan.Currency),
                 RightDetail = "Saldo " + Money.Format(balance, loan.Currency),
                 Badge = next is not null && next.Date < DateTime.Today ? "Cuota vencida" : string.Empty
             });

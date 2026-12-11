@@ -317,7 +317,7 @@ public class PlanningService(Database db)
                 {
                     Kind = RecurringKind.Loan, ItemId = loan.Id, Date = row.Date,
                     Concept = $"{loan.Name} (cuota {row.Number})", Detail = AccName(loan.AccountId),
-                    Currency = loan.Currency, Amount = -row.Payment, AccountId = loan.AccountId,
+                    Currency = loan.Currency, Amount = -row.TotalPayment, AccountId = loan.AccountId,
                     ReminderDaysBefore = loan.ReminderDaysBefore
                 });
             }

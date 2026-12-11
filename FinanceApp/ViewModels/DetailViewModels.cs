@@ -266,13 +266,21 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
 
 public class AmortizationRowView(AmortizationRow row, Currency currency, bool showRate = false)
 {
+    private static readonly System.Globalization.CultureInfo Culture = System.Globalization.CultureInfo.GetCultureInfo("es-DO");
+    /// <summary>Monto sin símbolo de moneda, para que las columnas quepan en el teléfono.</summary>
+    private static string N(decimal amount) => amount.ToString("N2", Culture);
+
     public string Number => row.Number.ToString();
     /// <summary>Fecha (y tasa aplicada, si el préstamo tiene tasa variable).</summary>
     public string Date => showRate ? $"{Money.ShortDate(row.Date)} · {row.AnnualRate:0.##} %" : Money.ShortDate(row.Date);
-    public string Payment => row.IsPayoff ? "Saldado" : Money.Format(row.Payment, currency);
-    public string Interest => Money.Format(row.Interest, currency);
-    public string Principal => Money.Format(row.Principal, currency);
-    public string Balance => Money.Format(row.Balance, currency);
+    /// <summary>Lo que se paga en la cuota: capital + intereses + otros (seguros y comisiones).</summary>
+    public string Payment => row.IsPayoff ? "Saldado" : Money.Format(row.TotalPayment, currency);
+    public string Principal => N(row.Principal);
+    public string Interest => N(row.Interest);
+    /// <summary>Diferencia entre la cuota del banco y la de capital e intereses (seguros, comisiones).</summary>
+    public string Others => row.Charges > 0 ? N(row.Charges) : "—";
+    public string Balance => N(row.Balance);
+    public bool HasDetail => !row.IsPayoff;
     public bool IsPaid => row.IsPaid;
     public double Opacity => row.IsPaid ? 0.5 : 1.0;
     /// <summary>Abono a capital realizado antes de esta cuota.</summary>
@@ -313,6 +321,11 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
     [ObservableProperty] public partial string PaidNote { get; set; } = string.Empty;
     [ObservableProperty] public partial bool HasPrepayments { get; set; }
     [ObservableProperty] public partial bool CanPrepay { get; set; }
+    [ObservableProperty] public partial bool HasCharges { get; set; }
+    [ObservableProperty] public partial string FinancialPayment { get; set; } = string.Empty;
+    [ObservableProperty] public partial string Charges { get; set; } = string.Empty;
+    [ObservableProperty] public partial string ChargesNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial string TableNote { get; set; } = string.Empty;
 
     public void ApplyQueryAttributes(IDictionary<string, object> query) =>
         _id =query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
@@ -327,9 +340,17 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
 
         Title = loan.Name;
         var freq = loan.Frequency == LoanFrequency.SemiMonthly ? $"quincenal (días {loan.PaymentDay} y {loan.SecondPaymentDay})" : $"mensual (día {loan.PaymentDay})";
-        Summary = $"{bank?.Name ?? "Sin banco"} · {Money.Format(loan.Principal, c)} al {LoanCalculator.RateSummary(loan)} anual · {loan.TermMonths} meses · pago {freq}";
+        Summary = $"{Options.LoanTypeName(loan.LoanType)} · {bank?.Name ?? "Sin banco"} · {Money.Format(loan.Principal, c)} al {LoanCalculator.RateSummary(loan)} anual · {loan.TermMonths} meses · pago {freq}";
         // Con tasa variable la cuota cambia: mostrar la de la próxima cuota pendiente.
-        Payment = Money.Format(LoanCalculator.CurrentPayment(schedule, loan), c);
+        Payment = Money.Format(LoanCalculator.CurrentTotalPayment(schedule, loan), c);
+        var charges = LoanCalculator.ChargesPerPayment(loan);
+        HasCharges = charges > 0;
+        FinancialPayment = Money.Format(LoanCalculator.CurrentPayment(schedule, loan), c);
+        Charges = Money.Format(charges, c);
+        ChargesNote = HasCharges
+            ? $"La cuota del banco ({Money.Format(loan.BankPayment, c)}) incluye {Money.Format(charges, c)} de otros cargos (seguros, comisiones) "
+              + $"prorrateados en cada cuota: no reducen la deuda. Al préstamo van {Money.Format(LoanCalculator.Payment(loan), c)} de capital e intereses."
+            : string.Empty;
         var showRate = LoanCalculator.HasVariableRate(loan);
         var balance = LoanCalculator.CurrentBalance(schedule, loan);
         Balance = Money.Format(balance, c);
@@ -344,7 +365,10 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
             : "Las cuotas anteriores al último mes se consideran pagadas.");
         var totalInterest = schedule.Sum(r => r.Interest);
         var totalExtra = schedule.Sum(r => r.ExtraPrincipal);
-        Totals = $"Total intereses: {Money.Format(totalInterest, c)} · Total a pagar: {Money.Format(schedule.Sum(r => r.Payment) + totalExtra, c)}"
+        var totalCharges = schedule.Sum(r => r.Charges);
+        Totals = $"Total intereses: {Money.Format(totalInterest, c)}"
+                 + (totalCharges > 0 ? $" · Seguros y cargos: {Money.Format(totalCharges, c)}" : string.Empty)
+                 + $" · Total a pagar: {Money.Format(schedule.Sum(r => r.TotalPayment) + totalExtra, c)}"
                  + (totalExtra > 0 ? $" (incluye {Money.Format(totalExtra, c)} en abonos)" : string.Empty);
 
         var accounts = (await db.GetAllAsync<SavingsAccount>()).ToDictionary(a => a.Id, a => a.Name);
@@ -353,6 +377,7 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
             Prepayments.Add(new LoanPrepaymentRow(p, c, accounts.GetValueOrDefault(p.AccountId, "cuenta eliminada")));
         HasPrepayments = Prepayments.Count > 0;
 
+        TableNote = $"Montos en {Money.Symbol(c)}. Cuota = capital + interés" + (HasCharges ? " + otros (seguros, comisiones)" : string.Empty) + "; saldo después de pagar la cuota.";
         Schedule.Clear();
         foreach (var r in schedule)
             Schedule.Add(new AmortizationRowView(r, c, showRate));

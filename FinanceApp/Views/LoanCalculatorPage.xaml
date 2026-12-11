@@ -67,6 +67,10 @@
                             <Switch Grid.Column="1" IsToggled="{Binding UseStartDate}" />
                         </Grid>
                         <DatePicker Date="{Binding StartDate}" Format="dd/MM/yyyy" IsVisible="{Binding UseStartDate}" />
+                        <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding UseStartDate}">
+                            <Label Text="Cuota como la calcula el banco (ajustada a los días reales)" VerticalOptions="Center" />
+                            <Switch Grid.Column="1" IsToggled="{Binding SolvePaymentByDates}" />
+                        </Grid>
                     </VerticalStackLayout>
                 </Border>
 

@@ -14,11 +14,16 @@
 
 	<ItemGroup>
 		<Compile Include="..\FinanceApp\Services\LoanEngine.cs" Link="Linked\LoanEngine.cs" />
+		<!-- Préstamos registrados: entidades, calendario de pagos y simulador de abonos. -->
+		<Compile Include="..\FinanceApp\Models\Entities.cs" Link="Linked\Entities.cs" />
+		<Compile Include="..\FinanceApp\Services\Calculators.cs" Link="Linked\Calculators.cs" />
+		<Compile Include="..\FinanceApp\Services\LoanSimulator.cs" Link="Linked\LoanSimulator.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
 		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
 		<PackageReference Include="xunit" Version="2.9.2" />
+		<PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
 		<PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
 	</ItemGroup>
 

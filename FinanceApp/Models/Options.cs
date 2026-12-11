@@ -59,6 +59,21 @@ public static class Options
         new((int)LoanFrequency.SemiMonthly, "Quincenal")
     ];
 
+    public static IReadOnlyList<PickerOption> LoanTypes { get; } =
+    [
+        new((int)FinanceApp.Services.LoanType.Consumer, "Personal o de consumo"),
+        new((int)FinanceApp.Services.LoanType.Auto, "Vehicular"),
+        new((int)FinanceApp.Services.LoanType.Mortgage, "Hipotecario")
+    ];
+
+    public static IReadOnlyList<PickerOption> LoanInterestMethods { get; } =
+    [
+        new((int)LoanInterestMethod.ActualDays360, "Días reales / 360 (banca en RD)"),
+        new((int)LoanInterestMethod.PeriodRate, "Tasa ÷ 12 cada mes (30/360)")
+    ];
+
+    public static string LoanTypeName(FinanceApp.Services.LoanType t) => Find(LoanTypes, (int)t).Name;
+
     public static IReadOnlyList<PickerOption> TransactionTypes { get; } =
     [
         new((int)TransactionType.Charge, "Consumo"),

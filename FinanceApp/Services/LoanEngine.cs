@@ -168,6 +168,15 @@ public class LoanEngineInput
     public decimal? ActualBankPayment { get; set; }
     /// <summary>Redondear cuota, intereses y cargos a centavos cada mes (como un banco). Por defecto, precisión completa.</summary>
     public bool RoundEachPeriod { get; set; }
+    /// <summary>
+    /// Cuota como la calcula el banco con intereses por días reales (365/360 o Actual/365 con fecha de inicio):
+    /// la menor cuota en centavos cuya última cuota no la supera. Implica redondear cada mes.
+    /// Sin esta opción la cuota es la fórmula francesa con la tasa mensual equivalente.
+    /// </summary>
+    public bool SolvePaymentByDates { get; set; }
+
+    /// <summary>La cuota se resuelve por fechas (hay fecha de inicio y la convención cuenta días).</summary>
+    internal bool SolvesByDates => SolvePaymentByDates && StartDate is not null && DayCountConvention != DayCountConvention.Thirty360;
 
     public LoanEngineInput Clone() => new()
     {
@@ -176,7 +185,7 @@ public class LoanEngineInput
         RateSchedule = [.. RateSchedule], Charges = Charges.Select(c => c.Clone()).ToList(),
         ExtraPayments = [.. ExtraPayments], ExtraPaymentMode = ExtraPaymentMode,
         ReducePaymentTiming = ReducePaymentTiming, ActualBankPayment = ActualBankPayment,
-        RoundEachPeriod = RoundEachPeriod
+        RoundEachPeriod = RoundEachPeriod, SolvePaymentByDates = SolvePaymentByDates
     };
 
     /// <summary>Capital amortizable inicial: principal + gastos financiados + primas financiadas.</summary>
@@ -353,7 +362,8 @@ public static class LoanEngine
     /// <param name="programmed">Cronograma sin abonos: da la cuota programada en <see cref="ExtraPaymentMode.ReduceTerm"/>.</param>
     private static List<LoanScheduleRow> BuildRows(LoanEngineInput input, bool withExtras, IReadOnlyList<LoanScheduleRow>? programmed)
     {
-        var round = input.RoundEachPeriod;
+        var byDates = input.SolvesByDates;
+        var round = input.RoundEachPeriod || byDates;
         decimal Rd(decimal x) => round ? R(x) : x;
 
         var tiers = input.RateSchedule.OrderBy(t => t.FromMonth).ToList();
@@ -379,7 +389,9 @@ public static class LoanEngine
             if (keepProgrammed && i <= programmed!.Count)
                 payment = programmed[i - 1].BasePayment;            // Reducir plazo: se mantiene la cuota programada
             else if (!ReferenceEquals(tier, currentTier) || recalcNext)
-                payment = Rd(Pmt(balance, monthly, n - i + 1));     // Inicio de tramo (o tras abono): saldo, tasa nueva, meses restantes
+                payment = byDates                                    // Inicio de tramo (o tras abono): saldo, tasa nueva, meses restantes
+                    ? SolvePayment(balance, tier.AnnualRate, input.DayCountConvention, input.StartDate!.Value.Date, i, n)
+                    : Rd(Pmt(balance, monthly, n - i + 1));
             currentTier = tier;
             recalcNext = false;
 
@@ -414,6 +426,36 @@ public static class LoanEngine
             });
         }
         return rows;
+    }
+
+    /// <summary>
+    /// Cuota fija como la del banco con intereses por días reales: la menor en centavos que salda
+    /// <paramref name="balance"/> entre los meses <paramref name="from"/> y <paramref name="to"/> con la última cuota menor o igual.
+    /// </summary>
+    public static decimal SolvePayment(decimal balance, decimal annualRatePercent, DayCountConvention convention, DateTime start, int from, int to)
+    {
+        var count = to - from + 1;
+        if (count <= 0 || balance <= 0) return 0;
+        var rates = Enumerable.Range(from, count)
+            .Select(k => PeriodRate(annualRatePercent, convention, (start.AddMonths(k) - start.AddMonths(k - 1)).Days)).ToArray();
+
+        decimal Last(decimal payment)
+        {
+            var b = balance;
+            for (var k = 0; k < count - 1; k++) b -= payment - R(b * rates[k]);
+            return b + R(b * rates[^1]);
+        }
+
+        var guess = R(Pmt(balance, MonthlyRate(annualRatePercent, convention), count));
+        long lo = Math.Max(0, (long)(guess * 90)), hi = Math.Max(1, (long)(guess * 110) + 1);
+        while (lo > 0 && Last(lo / 100m) <= lo / 100m) lo /= 2;
+        while (Last(hi / 100m) > hi / 100m) hi *= 2;
+        while (hi - lo > 1)
+        {
+            var mid = (lo + hi) / 2;
+            if (Last(mid / 100m) <= mid / 100m) hi = mid; else lo = mid;
+        }
+        return hi / 100m;
     }
 
     // ------------------------------------------------------------ Conciliación

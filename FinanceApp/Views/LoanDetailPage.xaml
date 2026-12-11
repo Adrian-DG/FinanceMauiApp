@@ -16,15 +16,20 @@
             <VerticalStackLayout Padding="16,12" Spacing="10">
                 <Label Text="{Binding Summary}" Style="{StaticResource Muted}" />
                 <Border Style="{StaticResource Card}">
-                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                        <Label Grid.Row="1" Text="Capital e intereses" Style="{StaticResource Muted}" FontSize="13" Margin="12,0,0,0" IsVisible="{Binding HasCharges}" />
+                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding FinancialPayment}" FontSize="13" Margin="12,0,0,0" IsVisible="{Binding HasCharges}" />
+                        <Label Grid.Row="2" Text="Otros (seguros, comisiones)" Style="{StaticResource Muted}" FontSize="13" Margin="12,0,0,0" IsVisible="{Binding HasCharges}" />
+                        <Label Grid.Row="2" Grid.Column="1" Text="{Binding Charges}" FontSize="13" Margin="12,0,0,0" IsVisible="{Binding HasCharges}" />
                         <Label Text="Cuota" Style="{StaticResource Muted}" />
                         <Label Grid.Column="1" Text="{Binding Payment}" Style="{StaticResource Strong}" />
-                        <Label Grid.Row="1" Text="Saldo pendiente (estimado)" Style="{StaticResource Muted}" />
-                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding Balance}" Style="{StaticResource Strong}" />
-                        <Label Grid.Row="2" Text="Próximo pago" Style="{StaticResource Muted}" />
-                        <Label Grid.Row="2" Grid.Column="1" Text="{Binding NextPayment}" />
+                        <Label Grid.Row="3" Text="Saldo pendiente (estimado)" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="3" Grid.Column="1" Text="{Binding Balance}" Style="{StaticResource Strong}" />
+                        <Label Grid.Row="4" Text="Próximo pago" Style="{StaticResource Muted}" />
+                        <Label Grid.Row="4" Grid.Column="1" Text="{Binding NextPayment}" />
                     </Grid>
                 </Border>
+                <Label Text="{Binding ChargesNote}" IsVisible="{Binding HasCharges}" Style="{StaticResource Muted}" FontSize="12" />
                 <Label Text="{Binding PaidFrom}" Style="{StaticResource Muted}" />
                 <Label Text="{Binding Totals}" Style="{StaticResource Muted}" />
                 <Label Text="{Binding PaidNote}" Style="{StaticResource Muted}" FontSize="12" />
@@ -55,27 +60,36 @@
                 </VerticalStackLayout>
 
                 <Label Text="Tabla de amortización" Style="{StaticResource SectionTitle}" />
+                <Label Text="{Binding TableNote}" Style="{StaticResource Muted}" FontSize="12" Margin="0,-6,0,0" />
             </VerticalStackLayout>
         </CollectionView.Header>
         <CollectionView.ItemTemplate>
             <DataTemplate x:DataType="vm:AmortizationRowView">
-                <Grid Padding="16,8" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" Opacity="{Binding Opacity}">
-                    <Label Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding Extra}" IsVisible="{Binding HasExtra}" FontSize="12" FontFamily="OpenSansSemibold"
+                <VerticalStackLayout Padding="16,10" Spacing="6" Opacity="{Binding Opacity}">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label VerticalOptions="Center">
+                            <Label.FormattedText>
+                                <FormattedString>
+                                    <Span Text="{Binding Number, StringFormat='Cuota {0}'}" FontFamily="OpenSansSemibold" FontSize="14" />
+                                    <Span Text="{Binding Date, StringFormat='   {0}'}" FontSize="12" TextColor="{AppThemeBinding Light={StaticResource Gray500}, Dark={StaticResource Gray400}}" />
+                                </FormattedString>
+                            </Label.FormattedText>
+                        </Label>
+                        <Label Grid.Column="1" Text="{Binding Payment}" Style="{StaticResource Strong}" FontSize="14" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" IsVisible="{Binding HasDetail}">
+                        <Label Text="Capital" Style="{StaticResource Muted}" FontSize="11" />
+                        <Label Grid.Column="1" Text="Interés" Style="{StaticResource Muted}" FontSize="11" />
+                        <Label Grid.Column="2" Text="Otros" Style="{StaticResource Muted}" FontSize="11" />
+                        <Label Grid.Column="3" Text="Saldo" Style="{StaticResource Muted}" FontSize="11" HorizontalTextAlignment="End" />
+                        <Label Grid.Row="1" Text="{Binding Principal}" FontSize="12" />
+                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding Interest}" FontSize="12" />
+                        <Label Grid.Row="1" Grid.Column="2" Text="{Binding Others}" FontSize="12" />
+                        <Label Grid.Row="1" Grid.Column="3" Text="{Binding Balance}" FontSize="12" HorizontalTextAlignment="End" />
+                    </Grid>
+                    <Label Text="{Binding Extra}" IsVisible="{Binding HasExtra}" FontSize="12" FontFamily="OpenSansSemibold"
                            TextColor="{AppThemeBinding Light={StaticResource Positive}, Dark={StaticResource PositiveDark}}" />
-                    <Label Text="{Binding Number, StringFormat='Cuota {0}'}" Style="{StaticResource Strong}" FontSize="14" />
-                    <Label Grid.Column="1" Text="{Binding Payment}" Style="{StaticResource Strong}" FontSize="14" />
-                    <Label Grid.Row="1" Text="{Binding Date}" Style="{StaticResource Muted}" FontSize="12" />
-                    <Label Grid.Row="1" Grid.Column="1" FontSize="12" Style="{StaticResource Muted}" HorizontalTextAlignment="End">
-                        <Label.FormattedText>
-                            <FormattedString>
-                                <Span Text="Interés " />
-                                <Span Text="{Binding Interest}" />
-                                <Span Text="  ·  Saldo " />
-                                <Span Text="{Binding Balance}" />
-                            </FormattedString>
-                        </Label.FormattedText>
-                    </Label>
-                </Grid>
+                </VerticalStackLayout>
             </DataTemplate>
         </CollectionView.ItemTemplate>
     </CollectionView>

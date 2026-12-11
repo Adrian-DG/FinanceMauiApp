@@ -580,7 +580,7 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
             var balance = LoanCalculator.CurrentBalance(schedule, loan);
             loanBalance += Dop(balance, loan.Currency);
             if (balance > 0)
-                loanPayments += Dop(LoanCalculator.CurrentPayment(schedule, loan) * (loan.Frequency == LoanFrequency.SemiMonthly ? 2 : 1), loan.Currency);
+                loanPayments += Dop(LoanCalculator.CurrentTotalPayment(schedule, loan) * (loan.Frequency == LoanFrequency.SemiMonthly ? 2 : 1), loan.Currency);
         }
         plannedExpenses += loanPayments;
         var plannedInvest = investments.Where(i => i.HasAutoContribution).Sum(i => Dop(HealthCalculator.MonthlyEquivalent(i.AutoAmount, i.AutoFrequency), i.Currency));

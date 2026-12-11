@@ -432,6 +432,24 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
 
     public IReadOnlyList<PickerOption> Currencies => Options.Currencies;
     public IReadOnlyList<PickerOption> Frequencies => Options.LoanFrequencies;
+    public IReadOnlyList<PickerOption> LoanTypes => Options.LoanTypes;
+    [ObservableProperty] public partial PickerOption? SelectedLoanType { get; set; }
+    public IReadOnlyList<PickerOption> InterestMethods => Options.LoanInterestMethods;
+    [ObservableProperty] public partial PickerOption? SelectedInterestMethod { get; set; }
+
+    partial void OnSelectedInterestMethodChanged(PickerOption? value) => CalculatePreview();
+
+    /// <summary>La cuota del banco coincide con intereses por días reales / 360: la diferencia no son cargos.</summary>
+    [ObservableProperty] public partial bool SuggestActualDays { get; set; }
+
+    /// <summary>Aplica la sugerencia: intereses por días reales / 360 y sin otros cargos.</summary>
+    [RelayCommand]
+    private void UseActualDays()
+    {
+        SelectedInterestMethod = Options.Find(InterestMethods, (int)LoanInterestMethod.ActualDays360);
+        HasOtherCharges = false;
+        CalculatePreview();
+    }
     public IReadOnlyList<PickerOption> Reminders => Options.Reminders;
     public ObservableCollection<AccountChoice> Accounts { get; } = [];
 
@@ -459,6 +477,23 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
     [ObservableProperty] public partial bool IsPaymentMode { get; set; }
     public bool IsRateMode => !IsPaymentMode;
     [ObservableProperty] public partial string KnownPayment { get; set; } = string.Empty;
+
+    /// <summary>Cuota que cobra el banco (con seguros). Vacío = no indicada.</summary>
+    [ObservableProperty] public partial string BankPayment { get; set; } = string.Empty;
+
+    /// <summary>La cuota del banco es distinta de la calculada con la tasa (incluye seguros o comisiones).</summary>
+    [ObservableProperty] public partial bool HasOtherCharges { get; set; }
+
+    partial void OnHasOtherChargesChanged(bool value) => CalculatePreview();
+
+    public string OtherChargesHint => SelectedLoanType?.Value switch
+    {
+        (int)LoanType.Auto => "En préstamos vehiculares suele incluir el seguro del vehículo y el seguro de vida.",
+        (int)LoanType.Mortgage => "En préstamos hipotecarios suele incluir el seguro de vida y el de incendio.",
+        _ => "En préstamos de consumo suele incluir el seguro de vida de deudor."
+    } + " La diferencia se toma como gastos o comisiones prorrateados en cada cuota: sale de su cuenta, pero no reduce la deuda.";
+
+    partial void OnSelectedLoanTypeChanged(PickerOption? value) => OnPropertyChanged(nameof(OtherChargesHint));
 
     /// <summary>Cuotas ya pagadas (préstamos que ya tienen tiempo). Vacío = no indicado.</summary>
     [ObservableProperty] public partial string PaidInstallments { get; set; } = string.Empty;
@@ -492,7 +527,7 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
     /// <summary>Tasa calculada desde la cuota indicada (modo "conozco la cuota").</summary>
     private decimal? ComputedRate(Loan l) =>
         Parse.TryDecimal(KnownPayment, out var pay)
-            ? LoanCalculator.AnnualRateForPayment(l.Principal, pay, LoanCalculator.Installments(l), l.Frequency)
+            ? LoanCalculator.AnnualRateForPayment(l, pay)
             : null;
 
     // Tasa variable: tramos "a partir del mes N, tasa X%"
@@ -565,6 +600,12 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         SetRateChanges(LoanCalculator.RateChanges(_item));
         NewChangeMonth = NewChangeRate = string.Empty;
         PaidInstallments = _item.PaidInstallments?.ToString() ?? string.Empty;
+        BankPayment = _item.BankPayment > 0 ? Parse.Text(_item.BankPayment) : string.Empty;
+        HasOtherCharges = _item.BankPayment > 0;
+        SelectedLoanType = Options.Find(LoanTypes, (int)_item.LoanType);
+        // Préstamos nuevos: días reales / 360, como la banca en RD. Los existentes conservan su método.
+        SelectedInterestMethod = Options.Find(InterestMethods,
+            (int)(IsExisting ? _item.InterestMethod : LoanInterestMethod.ActualDays360));
         KnownPayment = string.Empty;
         IsPaymentMode = false;
         OnIsPaymentModeChanged(false);
@@ -580,6 +621,7 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         l.TermMonths = Math.Max(1, Parse.Int(TermMonths, 12));
         l.StartDate = StartDate.Date;
         l.Frequency = (LoanFrequency)(SelectedFrequency?.Value ?? 0);
+        l.InterestMethod = (LoanInterestMethod)(SelectedInterestMethod?.Value ?? 0);
         // Con la cuota conocida, la tasa se deduce de monto, cuota y plazo.
         l.AnnualRate = IsPaymentMode ? ComputedRate(l) ?? 0 : Parse.Decimal(AnnualRate);
         l.PaidInstallments = string.IsNullOrWhiteSpace(PaidInstallments) ? null : Math.Max(0, Parse.Int(PaidInstallments));
@@ -588,6 +630,8 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         l.AccountId = SelectedAccount?.Id ?? 0;
         l.ReminderDaysBefore = SelectedReminder?.Value ?? -1;
         l.RateChanges = LoanCalculator.FormatRateChanges(RateChanges.Select(r => r.Change));
+        l.BankPayment = HasOtherCharges && Parse.TryDecimal(BankPayment, out var bank) && bank > 0 ? bank : 0;
+        l.LoanType = (LoanType)(SelectedLoanType?.Value ?? 0);
     }
 
     [RelayCommand]
@@ -595,6 +639,7 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
     {
         var temp = new Loan();
         Apply(temp);
+        SuggestActualDays = false;
         if (temp.Principal <= 0)
         {
             Preview = IsPaymentMode
@@ -627,7 +672,28 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
             ? $"Cuota: {Money.Format(LoanCalculator.Payment(temp), c)} × {n} pagos"
             : string.Join("\n", periods.Select(p =>
                 $"Meses {p.FromMonth}–{p.ToMonth} al {p.AnnualRate:0.##} %: cuota {Money.Format(p.Payment, c)}")));
-        sb.AppendLine($"Total a pagar: {Money.Format(total, c)}");
+        var charges = LoanCalculator.ChargesPerPayment(temp);
+        if (temp.BankPayment > 0)
+        {
+            var financial = LoanCalculator.Payment(temp);
+            sb.AppendLine(temp.BankPayment < financial
+                ? $"⚠ La cuota del banco ({Money.Format(temp.BankPayment, c)}) es menor que la de capital e intereses ({Money.Format(financial, c)}). Revise la tasa o la cuota."
+                : $"Cuota del banco: {Money.Format(temp.BankPayment, c)} = capital e intereses {Money.Format(financial, c)} + otros (seguros, comisiones) {Money.Format(charges, c)}");
+
+            // ¿La diferencia es solo la forma de calcular los intereses?
+            if (temp.InterestMethod != LoanInterestMethod.ActualDays360 && temp.BankPayment != financial)
+            {
+                var byDays = new Loan();
+                Apply(byDays);
+                byDays.InterestMethod = LoanInterestMethod.ActualDays360;
+                if (LoanCalculator.Payment(byDays) == temp.BankPayment)
+                {
+                    SuggestActualDays = true;
+                    sb.AppendLine("💡 La cuota del banco coincide exactamente con intereses por días reales / 360: la diferencia no es un seguro ni una comisión.");
+                }
+            }
+        }
+        sb.AppendLine($"Total a pagar: {Money.Format(total + charges * n, c)}" + (charges > 0 ? $" (incluye {Money.Format(charges * n, c)} en otros cargos)" : string.Empty));
         sb.Append($"Intereses: {Money.Format(total - temp.Principal, c)}");
 
         // Préstamo con tiempo: cuotas pagadas, balance y próxima cuota.
@@ -640,7 +706,7 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
             else
             {
                 var next = schedule[k];
-                sb.Append($"Próxima: cuota {next.Number} el {Money.Date(next.Date)} por {Money.Format(next.Payment, c)}");
+                sb.Append($"Próxima: cuota {next.Number} el {Money.Date(next.Date)} por {Money.Format(next.TotalPayment, c)}");
                 if (next.Date < DateTime.Today.AddDays(-PlanningService.LookbackDays))
                     sb.Append($"\n⚠ Según la fecha de desembolso, esa cuota venció hace más de un mes. Verifique la fecha o el número de cuotas pagadas.");
             }
@@ -664,6 +730,9 @@ public partial class LoanEditViewModel(Database db) : BankPickerEditViewModel(db
         if (!string.IsNullOrWhiteSpace(PaidInstallments)
             && (!int.TryParse(PaidInstallments.Trim(), out var paid) || paid < 0 || paid > LoanCalculator.Installments(temp))) return Fail(nameof(PaidInstallments), $"Las cuotas pagadas deben estar entre 0 y {LoanCalculator.Installments(temp)}.");
         if (RateChanges.FirstOrDefault(rc => rc.Change.FromMonth > Parse.Int(TermMonths)) is { } beyond) return Fail(nameof(TermMonths), $"El cambio de tasa del mes {beyond.Change.FromMonth} supera el plazo de {Parse.Int(TermMonths)} meses. Quítelo o ajuste el plazo.");
+        if (HasOtherCharges && temp.BankPayment <= 0) return Fail(nameof(BankPayment), "Indique la cuota que cobra el banco o desmarque la casilla.");
+        if (temp.BankPayment > 0 && temp.Principal > 0 && temp.BankPayment < LoanCalculator.Payment(temp))
+            return Fail(nameof(BankPayment), $"La cuota del banco no puede ser menor que la cuota de capital e intereses ({Money.Format(LoanCalculator.Payment(temp), temp.Currency)}). Revise la tasa o la cuota.");
         if (Parse.Int(PaymentDay) is < 1 or > 31) return Fail(nameof(PaymentDay), "El día de pago debe estar entre 1 y 31.");
         if (SelectedAccount?.Account is { } acc && acc.Currency != (Currency)(SelectedCurrency?.Value ?? 0)) return Fail(nameof(SelectedAccount), "La cuenta de pago debe estar en la misma moneda que el préstamo.");
         return null;

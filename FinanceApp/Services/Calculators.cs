@@ -322,6 +322,10 @@ public record AmortizationRow(int Number, DateTime Date, decimal Payment, decima
     public decimal ExtraPrincipal { get; init; }
     /// <summary>Fila que solo registra el abono que saldó el préstamo (sin cuota).</summary>
     public bool IsPayoff => Payment == 0 && ExtraPrincipal > 0;
+    /// <summary>Seguros y cargos cobrados con la cuota (cuota del banco − capital e intereses).</summary>
+    public decimal Charges { get; init; }
+    /// <summary>Lo que cobra el banco en esta cuota: capital + intereses + seguros/cargos.</summary>
+    public decimal TotalPayment => Payment + Charges;
 }
 
 /// <summary>Nueva tasa anual (%) que rige a partir de un mes del plazo (1 = primer mes).</summary>
@@ -432,15 +436,61 @@ public static class LoanCalculator
         return Math.Round(exact, 8);
     }
 
-    /// <summary>Cuota inicial (con la tasa del primer tramo).</summary>
-    public static decimal Payment(Loan loan) => Pmt(loan.Principal, PeriodRate(loan), Installments(loan));
+    /// <summary>Cuota inicial de capital e intereses (con la tasa del primer tramo).</summary>
+    public static decimal Payment(Loan loan) =>
+        loan.InterestMethod == LoanInterestMethod.ActualDays360
+            ? new LoanPlan(loan).PaymentFor(1, loan.Principal, loan.AnnualRate, Installments(loan))
+            : Pmt(loan.Principal, PeriodRate(loan), Installments(loan));
+
+    /// <summary>
+    /// Tasa anual (%) que produce la cuota indicada con el método de interés del préstamo (los demás datos de
+    /// <paramref name="loan"/> se mantienen). null si la cuota no alcanza para pagar el monto en el plazo.
+    /// </summary>
+    public static decimal? AnnualRateForPayment(Loan loan, decimal payment)
+    {
+        if (loan.InterestMethod != LoanInterestMethod.ActualDays360)
+            return AnnualRateForPayment(loan.Principal, payment, Installments(loan), loan.Frequency);
+        if (loan.Principal <= 0 || payment <= 0) return null;
+        var plan = new LoanPlan(loan);
+        var n = Installments(loan);
+        decimal Pay(decimal rate) => plan.PaymentFor(1, loan.Principal, rate, n);
+        if (Pay(0) >= payment) return Pay(0) == payment ? 0 : null;
+        // La cuota crece con la tasa: menor tasa cuya cuota llega a la indicada.
+        decimal lo = 0, hi = 100;
+        while (Pay(hi) < payment && hi < 10000) hi *= 2;
+        for (var i = 0; i < 60; i++)
+        {
+            var mid = (lo + hi) / 2;
+            if (Pay(mid) < payment) lo = mid; else hi = mid;
+        }
+        for (var d = 2; d <= 8; d++)
+        {
+            var candidate = Math.Round(hi, d);
+            if (Pay(candidate) == payment) return candidate;
+        }
+        return Pay(Math.Round(hi, 8)) == payment ? Math.Round(hi, 8) : null;
+    }
+
+    /// <summary>
+    /// Seguros y cargos por pago: cuota del banco − cuota de capital e intereses (al inicio del préstamo).
+    /// Se asume un monto fijo (p. ej. seguro de vida sobre el monto desembolsado). 0 si no se indicó la cuota del banco.
+    /// </summary>
+    public static decimal ChargesPerPayment(Loan loan) =>
+        loan.BankPayment > 0 ? Math.Max(0, loan.BankPayment - Payment(loan)) : 0;
+
+    /// <summary>Cuota total (con seguros) de la próxima cuota pendiente.</summary>
+    public static decimal CurrentTotalPayment(List<AmortizationRow> schedule, Loan loan) =>
+        (schedule.FirstOrDefault(r => !r.IsPaid) ?? schedule.LastOrDefault(r => !r.IsPayoff))?.TotalPayment
+        ?? Payment(loan) + ChargesPerPayment(loan);
 
     /// <summary>Monto de la próxima cuota pendiente (cambia si la tasa varió); la última si está saldado.</summary>
     public static decimal CurrentPayment(List<AmortizationRow> schedule, Loan loan) =>
         schedule.FirstOrDefault(r => !r.IsPaid)?.Payment ?? schedule.LastOrDefault()?.Payment ?? Payment(loan);
 
     /// <summary>Fechas de pago: días de pago posteriores a la fecha de inicio, ajustadas a día laborable.</summary>
-    public static IEnumerable<DateTime> PaymentDates(Loan loan, BusinessCalendar cal)
+    public static IEnumerable<DateTime> PaymentDates(Loan loan, BusinessCalendar cal) => Dates(loan, cal);
+
+    private static IEnumerable<DateTime> Dates(Loan loan, BusinessCalendar? cal)
     {
         var n = Installments(loan);
         var days = loan.Frequency == LoanFrequency.SemiMonthly
@@ -455,12 +505,18 @@ public static class LoanCalculator
             {
                 var date = BusinessCalendar.DayInMonth(month.Year, month.Month, d);
                 if (date <= loan.StartDate.Date) continue;
-                yield return cal.Adjust(date, DateAdjustment.NextBusinessDay);
+                yield return cal?.Adjust(date, DateAdjustment.NextBusinessDay) ?? date;
                 if (++count >= n) yield break;
             }
             month = month.AddMonths(1);
         }
     }
+
+    /// <summary>
+    /// Fechas de pago sin ajustar a día laborable: con <see cref="LoanInterestMethod.ActualDays360"/> los
+    /// intereses se cuentan entre estas fechas (el banco no las mueve aunque caigan en fin de semana).
+    /// </summary>
+    public static IEnumerable<DateTime> NominalDates(Loan loan) => Dates(loan, null);
 
     /// <summary>
     /// Tabla de amortización (sistema francés). Cuando la tasa cambia, la cuota se recalcula con el
@@ -481,10 +537,11 @@ public static class LoanCalculator
             .OrderBy(p => p.BeforeInstallment).ThenBy(p => p.Date).ToList();
         var rows = new List<AmortizationRow>();
         var changes = RateChanges(loan);
-        var perYear = PeriodsPerYear(loan);
+        var plan = new LoanPlan(loan);
         var balance = loan.Principal;
         var n = Installments(loan);
         var remaining = n;          // cuotas que faltan en el plan vigente (baja con "reducir plazo")
+        var charges = ChargesPerPayment(loan);
         decimal payment = 0;
         decimal? currentAnnual = null;
         var i = 0;
@@ -492,10 +549,9 @@ public static class LoanCalculator
         {
             i++;
             var annual = AnnualRateAt(MonthOfInstallment(loan, i), loan.AnnualRate, changes);
-            var rate = annual / 100m / perYear;
             if (currentAnnual != annual)
             {
-                payment = Pmt(balance, rate, remaining);
+                payment = plan.PaymentFor(i, balance, annual, remaining);
                 currentAnnual = annual;
             }
 
@@ -508,9 +564,9 @@ public static class LoanCalculator
                 extra += applied;
                 if (balance <= 0 || remaining <= 0) continue;
                 if (p.Strategy == ExtraPaymentStrategy.ReducePayment)
-                    payment = Pmt(balance, rate, remaining);
+                    payment = plan.PaymentFor(i, balance, annual, remaining);
                 else
-                    remaining = Math.Max(1, Math.Min(remaining, LoanSimulator.Nper(balance, rate, payment)));
+                    remaining = Math.Max(1, Math.Min(remaining, plan.Nper(i, balance, annual, payment)));
             }
             if (balance <= 0)
             {
@@ -519,13 +575,13 @@ public static class LoanCalculator
                 break;
             }
 
-            var interest = Math.Round(balance * rate, 2);
+            var interest = plan.Interest(i, balance, annual);
             var principal = remaining <= 1 ? balance : Math.Min(balance, payment - interest);
             balance -= principal;
             remaining--;
             rows.Add(new AmortizationRow(i, date, principal + interest, interest, principal, Math.Max(0, balance))
             {
-                IsPaid = isPaid(i, date), AnnualRate = annual, ExtraPrincipal = extra
+                IsPaid = isPaid(i, date), AnnualRate = annual, ExtraPrincipal = extra, Charges = charges
             });
             if (balance <= 0) break;
         }
@@ -550,6 +606,86 @@ public static class LoanCalculator
     /// <summary>Balance pendiente: capital original menos el capital de las cuotas pagadas y los abonos realizados.</summary>
     public static decimal CurrentBalance(List<AmortizationRow> schedule, Loan loan) =>
         Math.Max(0, loan.Principal - schedule.Where(r => r.IsPaid).Sum(r => r.Principal) - schedule.Sum(r => r.ExtraPrincipal));
+}
+
+/// <summary>
+/// Intereses, cuota y plazo de un préstamo según su método de interés
+/// (<see cref="LoanInterestMethod.PeriodRate"/>: tasa / 12 por cuota; <see cref="LoanInterestMethod.ActualDays360"/>:
+/// días reales entre fechas de pago / 360, con la cuota fija más baja en centavos que salda el préstamo).
+/// Las cuotas se numeran desde 1.
+/// </summary>
+public sealed class LoanPlan
+{
+    private readonly Loan _loan;
+    private readonly List<DateTime> _dates;
+    private readonly decimal _perYear;
+
+    public LoanPlan(Loan loan)
+    {
+        _loan = loan;
+        _perYear = loan.Frequency == LoanFrequency.SemiMonthly ? 24m : 12m;
+        _dates = loan.InterestMethod == LoanInterestMethod.ActualDays360 ? LoanCalculator.NominalDates(loan).ToList() : [];
+    }
+
+    private bool ByDays => _loan.InterestMethod == LoanInterestMethod.ActualDays360;
+
+    /// <summary>Días del período de la cuota <paramref name="installment"/> (desde la cuota anterior o el desembolso).</summary>
+    public int Days(int installment)
+    {
+        if (!ByDays || installment < 1 || installment > _dates.Count) return _perYear == 24m ? 15 : 30;
+        var from = installment == 1 ? _loan.StartDate.Date : _dates[installment - 2];
+        return (_dates[installment - 1] - from).Days;
+    }
+
+    /// <summary>Interés de la cuota sobre el saldo, con la tasa anual (%) indicada.</summary>
+    public decimal Interest(int installment, decimal balance, decimal annualRate) => ByDays
+        ? Math.Round(balance * annualRate / 100m * Days(installment) / 360m, 2, MidpointRounding.AwayFromZero)
+        : Math.Round(balance * (annualRate / 100m / _perYear), 2);
+
+    /// <summary>Cuota fija para saldar <paramref name="balance"/> en <paramref name="count"/> cuotas desde la <paramref name="from"/>.</summary>
+    public decimal PaymentFor(int from, decimal balance, decimal annualRate, int count)
+    {
+        if (!ByDays) return LoanCalculator.Pmt(balance, annualRate / 100m / _perYear, count);
+        if (count <= 0 || balance <= 0) return 0;
+        count = Math.Min(count, _dates.Count - from + 1);
+        if (count <= 0) return 0;
+
+        // Monto de la última cuota si todas las anteriores son de "payment".
+        decimal Last(decimal payment)
+        {
+            var b = balance;
+            for (var k = 0; k < count - 1; k++) b -= payment - Interest(from + k, b, annualRate);
+            return b + Interest(from + count - 1, b, annualRate);
+        }
+
+        // La cuota es la menor (en centavos) cuya última cuota no la supera. Al subir la cuota, la última baja.
+        var guess = LoanCalculator.Pmt(balance, annualRate / 100m * 365m / 360m / _perYear, count);
+        long lo = Math.Max(0, (long)(guess * 90)), hi = Math.Max(1, (long)(guess * 110) + 1);
+        while (lo > 0 && Last(lo / 100m) <= lo / 100m) lo /= 2;
+        while (Last(hi / 100m) > hi / 100m) hi *= 2;
+        while (hi - lo > 1)
+        {
+            var mid = (lo + hi) / 2;
+            if (Last(mid / 100m) <= mid / 100m) hi = mid; else lo = mid;
+        }
+        return hi / 100m;
+    }
+
+    /// <summary>Cuotas necesarias (desde la <paramref name="from"/>) para saldar el saldo con la cuota indicada.</summary>
+    public int Nper(int from, decimal balance, decimal annualRate, decimal payment)
+    {
+        if (!ByDays) return LoanSimulator.Nper(balance, annualRate / 100m / _perYear, payment);
+        if (balance <= 0) return 0;
+        var b = balance;
+        for (var k = from; k <= _dates.Count; k++)
+        {
+            var interest = Interest(k, b, annualRate);
+            if (b + interest <= payment) return k - from + 1;
+            if (payment <= interest) return int.MaxValue; // la cuota no cubre los intereses
+            b -= payment - interest;
+        }
+        return int.MaxValue;
+    }
 }
 
 public static class RecurrenceCalculator

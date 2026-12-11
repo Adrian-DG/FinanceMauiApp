@@ -173,6 +173,8 @@ public partial class LoanCalculatorViewModel(Database db) : BaseViewModel
     [ObservableProperty] public partial PickerOption? Convention { get; set; }
     [ObservableProperty] public partial string ActualBankPayment { get; set; } = string.Empty;
     [ObservableProperty] public partial bool RoundEachPeriod { get; set; }
+    /// <summary>Cuota resuelta por fechas, como la calcula el banco con intereses por días reales.</summary>
+    [ObservableProperty] public partial bool SolvePaymentByDates { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsReducePayment))]
@@ -289,6 +291,10 @@ public partial class LoanCalculatorViewModel(Database db) : BaseViewModel
         Currency = Options.Find(Options.Currencies, (int)value.Currency);
         UseStartDate = true;
         StartDate = value.StartDate;
+        var byDays = value.InterestMethod == LoanInterestMethod.ActualDays360;
+        Convention = Options.Find(Conventions, (int)(byDays ? DayCountConvention.Days365Over360 : DayCountConvention.Thirty360));
+        SolvePaymentByDates = byDays;
+        RoundEachPeriod = true;
         var changes = LoanCalculator.RateChanges(value);
         var starts = changes.Select(c => (c.FromMonth, c.AnnualRate)).Prepend((1, value.AnnualRate)).ToList();
         SetTiers(starts.Select((s, i) => (s.Item1, i + 1 < starts.Count ? starts[i + 1].Item1 - 1 : value.TermMonths, RateText(s.Item2))));
@@ -405,7 +411,8 @@ public partial class LoanCalculatorViewModel(Database db) : BaseViewModel
             ExtraPaymentMode = Mode,
             ReducePaymentTiming = (ReducePaymentTiming)(Timing?.Value ?? 0),
             ActualBankPayment = Parse.TryDecimal(ActualBankPayment, out var bank) && bank > 0 ? bank : null,
-            RoundEachPeriod = RoundEachPeriod
+            RoundEachPeriod = RoundEachPeriod,
+            SolvePaymentByDates = UseStartDate && SolvePaymentByDates
         };
     }
 

@@ -32,6 +32,18 @@ public enum LoanFrequency
     SemiMonthly = 1
 }
 
+/// <summary>Cómo calcula el banco los intereses de cada cuota.</summary>
+public enum LoanInterestMethod
+{
+    /// <summary>Tasa anual / 12 (o / 24) por cuota, sin importar los días (30/360).</summary>
+    PeriodRate = 0,
+    /// <summary>
+    /// Días reales entre fechas de pago / 360 (estándar de la banca en RD, p. ej. BHD). Las fechas son las del día
+    /// de pago aunque caiga en fin de semana, y la cuota fija es la menor (en centavos) que salda el préstamo.
+    /// </summary>
+    ActualDays360 = 1
+}
+
 /// <summary>Tipo de movimiento de una tarjeta de crédito.</summary>
 /// <summary>Medio de pago de un movimiento. CreditCard solo se usa en el formulario (se registra en la tarjeta).</summary>
 public enum PaymentMethod
@@ -393,6 +405,18 @@ public class Loan : EntityBase
     /// null = no indicado: se consideran pagadas las cuotas anteriores al período de seguimiento.
     /// </summary>
     public int? PaidInstallments { get; set; }
+
+    /// <summary>
+    /// Cuota que cobra el banco por pago (incluye seguros y cargos). 0 = no indicada.
+    /// La diferencia con la cuota de capital e intereses (calculada con la tasa) son los seguros/cargos:
+    /// salen de la cuenta pero no reducen la deuda. Ver LoanCalculator.ChargesPerPayment.
+    /// </summary>
+    public decimal BankPayment { get; set; }
+
+    /// <summary>Consumo (por defecto), vehicular o hipotecario.</summary>
+    public FinanceApp.Services.LoanType LoanType { get; set; }
+
+    public LoanInterestMethod InterestMethod { get; set; }
 }
 
 /// <summary>

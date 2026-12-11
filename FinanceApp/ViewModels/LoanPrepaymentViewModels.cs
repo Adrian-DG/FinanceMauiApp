@@ -100,7 +100,7 @@ public partial class LoanPrepaymentViewModel(Database db, PlanningService planni
         var c = _loan.Currency;
         LoanInfo = _next is null || _balance <= 0
             ? "Este préstamo ya está saldado."
-            : $"{_loan.Name} · Saldo pendiente {Money.Format(_balance, c)} · Cuota {Money.Format(_next.Payment, c)} · "
+            : $"{_loan.Name} · Saldo pendiente {Money.Format(_balance, c)} · Cuota {Money.Format(_next.TotalPayment, c)} · "
               + $"el abono se aplica antes de la cuota {_next.Number} ({Money.ShortDate(_next.Date)}).";
         CanRegister = _next is not null && _balance > 0;
     }
@@ -142,15 +142,19 @@ public partial class LoanPrepaymentViewModel(Database db, PlanningService planni
         var pending = _schedule.Where(r => r.Number >= _next.Number).ToList();
         var pendingAfter = after.Where(r => r.Number >= _next.Number && !r.IsPayoff).ToList();
         var saved = pending.Sum(r => r.Interest) - pendingAfter.Sum(r => r.Interest);
-        var newPayment = pendingAfter.FirstOrDefault()?.Payment ?? 0;
+        var newPayment = pendingAfter.FirstOrDefault()?.TotalPayment ?? 0;
+        // Seguros de las cuotas que desaparecen (al terminar antes ya no se cobran).
+        var chargesSaved = pending.Sum(r => r.Charges) - pendingAfter.Sum(r => r.Charges);
+        var chargesText = chargesSaved > 0 ? $"\nSeguros y cargos que ya no paga: {Money.Format(chargesSaved, c)}" : string.Empty;
 
         Preview = amount == _balance
-            ? $"Este abono salda el préstamo. Ahorra {Money.Format(saved, c)} en intereses."
+            ? $"Este abono salda el préstamo. Ahorra {Money.Format(saved, c)} en intereses." + chargesText
             : $"Saldo después del abono: {Money.Format(_balance - amount, c)}\n"
-              + $"Cuota: {Money.Format(_next.Payment, c)} → {Money.Format(newPayment, c)}\n"
+              + $"Cuota: {Money.Format(_next.TotalPayment, c)} → {Money.Format(newPayment, c)}"
+              + (_next.Charges > 0 ? $" (incluye {Money.Format(_next.Charges, c)} de seguros, que no cambian)" : string.Empty) + "\n"
               + $"Cuotas pendientes: {pending.Count} → {pendingAfter.Count}"
               + (pendingAfter.LastOrDefault() is { } last ? $" (termina el {Money.ShortDate(last.Date)})" : string.Empty) + "\n"
-              + $"Intereses que ahorra: {Money.Format(saved, c)}";
+              + $"Intereses que ahorra: {Money.Format(saved, c)}" + chargesText;
         HasPreview = true;
     }
 

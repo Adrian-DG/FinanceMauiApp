@@ -87,7 +87,7 @@ public static class LoanSimulator
         var done = (actual ?? []).Where(p => p.LoanId == loan.Id && p.Amount > 0).ToList();
         var dates = LoanCalculator.PaymentDates(loan, cal).ToList();
         var n = dates.Count;
-        var perYear = loan.Frequency == LoanFrequency.SemiMonthly ? 24m : 12m;
+        var plan = new LoanPlan(loan);
 
         var rows = new List<SimulatedRow>();
         var balance = loan.Principal;
@@ -99,10 +99,9 @@ public static class LoanSimulator
         for (var i = 1; i <= n && balance > 0; i++)
         {
             var annual = LoanCalculator.AnnualRateAt(loan, i);
-            var rate = annual / 100m / perYear;
             if (currentAnnual != annual)
             {
-                payment = LoanCalculator.Pmt(balance, rate, remaining);
+                payment = plan.PaymentFor(i, balance, annual, remaining);
                 currentAnnual = annual;
             }
 
@@ -112,13 +111,13 @@ public static class LoanSimulator
                 balance -= Math.Min(p.Amount, balance);
                 if (balance <= 0 || remaining <= 0) continue;
                 if (p.Strategy == ExtraPaymentStrategy.ReducePayment)
-                    payment = LoanCalculator.Pmt(balance, rate, remaining);
+                    payment = plan.PaymentFor(i, balance, annual, remaining);
                 else
-                    remaining = Math.Max(1, Math.Min(remaining, Nper(balance, rate, payment)));
+                    remaining = Math.Max(1, Math.Min(remaining, plan.Nper(i, balance, annual, payment)));
             }
             if (balance <= 0) break;
 
-            var interest = Math.Round(balance * rate, 2);
+            var interest = plan.Interest(i, balance, annual);
             var principal = payment - interest;
             if (remaining <= 1 || principal >= balance) principal = balance;
             var pay = principal + interest;
@@ -145,10 +144,11 @@ public static class LoanSimulator
 
             if (extraCapital > 0 && balance > 0 && remaining > 0)
             {
+                // El abono se paga junto con la cuota i: el nuevo plan empieza en la siguiente.
                 if (strategy == ExtraPaymentStrategy.ReducePayment)
-                    payment = LoanCalculator.Pmt(balance, rate, remaining);
+                    payment = plan.PaymentFor(i + 1, balance, annual, remaining);
                 else
-                    remaining = Math.Max(1, Math.Min(remaining, Nper(balance, rate, payment)));
+                    remaining = Math.Max(1, Math.Min(remaining, plan.Nper(i + 1, balance, annual, payment)));
             }
 
             rows.Add(new SimulatedRow(i, dates[i - 1], pay, interest, principal, Math.Max(0, balance))
