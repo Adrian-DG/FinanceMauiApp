@@ -119,7 +119,25 @@ public class ListRow
 }
 
 /// <summary>Barra de uso con su porcentaje y un detalle a la derecha.</summary>
-public record UsageBar(string Percent, string Detail, double Progress, Color Color);
+public record UsageBar(string Percent, string Detail, double Progress, Color Color)
+{
+    /// <summary>Consumo frente al límite de una moneda; null si la tarjeta no tiene límite en ella.
+    /// Umbrales iguales a los de Salud financiera: hasta 30 % bien, hasta 75 % atención, más es alerta.</summary>
+    public static UsageBar? For(CurrencyBalance b)
+    {
+        if (b.Limit <= 0) return null;
+        var ratio = Math.Max(0, b.Current) / b.Limit;
+        var level = ratio <= 0.3m ? HealthLevel.Good : ratio <= 0.75m ? HealthLevel.Warning : HealthLevel.Alert;
+        return new UsageBar(
+            $"{ratio * 100:N0} % del límite",
+            $"Disponible {Money.Format(Math.Max(0, b.Available), b.Currency)}",
+            (double)Math.Min(1, ratio),
+            HealthColors.For(level));
+    }
+}
+
+/// <summary>Límite aprobado de una moneda en el detalle de la tarjeta, con su barra de uso.</summary>
+public record CardLimitRow(string Caption, string Limit, string Used, UsageBar Usage);
 
 /// <summary>Base para las páginas de lista (bancos, cuentas, tarjetas, préstamos, ingresos, gastos).</summary>
 public abstract partial class ListViewModelBase : BaseViewModel

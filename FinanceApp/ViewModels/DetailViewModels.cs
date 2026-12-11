@@ -57,6 +57,14 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
     [ObservableProperty] public partial string UsdAvailable { get; set; } = string.Empty;
     [ObservableProperty] public partial bool HasUsd { get; set; }
 
+    // Límite aprobado e indicadores de uso
+    public ObservableCollection<CardLimitRow> Limits { get; } = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasNoLimits))] public partial bool HasLimits { get; set; }
+    public bool HasNoLimits => !HasLimits;
+    [ObservableProperty] public partial string LimitActionText { get; set; } = "Aumentar límite";
+    [ObservableProperty] public partial string PaymentBadge { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasPaymentBadge { get; set; }
+
     // Línea de cuotas
     public ObservableCollection<InstallmentPlanRow> Plans { get; } = [];
     [ObservableProperty] public partial bool HasInstallmentLine { get; set; }
@@ -104,6 +112,21 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
         UsdAtCutoff = Money.Format(st.Usd.AtCutoff, Currency.USD);
         UsdPending = Money.Format(st.Usd.PendingFromCutoff, Currency.USD);
         UsdAvailable = Money.Format(st.Usd.Available, Currency.USD);
+
+        // Límite aprobado (por moneda) con su barra de uso, igual que en la lista de tarjetas.
+        Limits.Clear();
+        foreach (var b in new[] { st.Dop, st.Usd })
+            if (UsageBar.For(b) is { } usage)
+                Limits.Add(new CardLimitRow(
+                    b.Currency == Currency.USD ? "Límite aprobado en dólares" : "Límite aprobado en pesos",
+                    Money.Format(b.Limit, b.Currency),
+                    $"Consumido {Money.Format(Math.Max(0, b.Current), b.Currency)}",
+                    usage));
+        HasLimits = Limits.Count > 0;
+        LimitActionText = HasLimits ? "Aumentar límite" : "Registrar límite";
+        var due = st.Dop.PendingFromCutoff > 0 || st.Usd.PendingFromCutoff > 0;
+        HasPaymentBadge = due && st.LastCycle.PaymentDue >= DateTime.Today;
+        PaymentBadge = HasPaymentBadge ? $"Pago pendiente · vence el {Money.ShortDate(st.LastCycle.PaymentDue)}" : string.Empty;
 
         // Línea de cuotas
         HasInstallmentLine = ledger.HasInstallmentLine;
@@ -161,6 +184,56 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
             return;
         _card.RewardsRedeemed += points;
         await db.SaveAsync(_card);
+        await LoadAsync();
+    }
+
+    /// <summary>
+    /// Registra el nuevo límite aprobado por el banco. Solo aumenta: para reducirlo se usa Editar.
+    /// En tarjetas de doble saldo pregunta primero qué límite cambia.
+    /// </summary>
+    [RelayCommand]
+    private async Task IncreaseLimit()
+    {
+        if (_card is null) return;
+        const string dop = "Pesos (RD$)", usd = "Dólares (US$)";
+        var currency = _card.MainCurrency;
+        if (_card.IsDualCurrency)
+        {
+            var choice = await ChooseAsync("¿Qué límite desea aumentar?", dop, usd);
+            if (choice is null || choice == "Cancelar") return;
+            currency = choice == usd ? Currency.USD : Currency.DOP;
+        }
+
+        var current = currency == Currency.USD ? _card.LimitUsd : _card.LimitDop;
+        var message = current > 0
+            ? $"Límite actual: {Money.Format(current, currency)}. Indique el nuevo límite aprobado."
+            : "Indique el límite aprobado por el banco.";
+        var text = await PromptAsync(current > 0 ? "Aumentar límite" : "Registrar límite", message,
+            current > 0 ? current.ToString("0.##") : "");
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (!Parse.TryDecimal(text, out var limit) || limit <= 0)
+        {
+            await AlertAsync("Indique un límite mayor que cero.");
+            return;
+        }
+        if (limit <= current)
+        {
+            await AlertAsync($"El nuevo límite debe ser mayor que {Money.Format(current, currency)}. Para reducirlo, use Editar.");
+            return;
+        }
+
+        try
+        {
+            if (currency == Currency.USD) _card.LimitUsd = limit;
+            else _card.LimitDop = limit;
+            await db.SaveAsync(_card);
+        }
+        catch (Exception ex)
+        {
+            await ErrorAsync(ex);
+            return;
+        }
+        Toast.Show($"Límite actualizado a {Money.Format(limit, currency)}");
         await LoadAsync();
     }
 

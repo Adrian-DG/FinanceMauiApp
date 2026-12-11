@@ -16,6 +16,35 @@
             <VerticalStackLayout Padding="16,12" Spacing="10">
                 <Label Text="{Binding CardName}" FontSize="20" FontFamily="OpenSansSemibold" />
                 <Label Text="{Binding BankName}" Style="{StaticResource Muted}" />
+                <Border Style="{StaticResource Badge}" IsVisible="{Binding HasPaymentBadge}" HorizontalOptions="Start">
+                    <Label Text="{Binding PaymentBadge}" Style="{StaticResource BadgeText}" />
+                </Border>
+
+                <!-- Límite aprobado e indicadores de uso -->
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout Spacing="12">
+                        <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Limits}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate x:DataType="vm:CardLimitRow">
+                                    <VerticalStackLayout Spacing="4">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <Label Text="{Binding Caption}" Style="{StaticResource Muted}" VerticalOptions="Center" />
+                                            <Label Grid.Column="1" Text="{Binding Limit}" FontSize="18" FontFamily="OpenSansSemibold" HorizontalTextAlignment="End" />
+                                        </Grid>
+                                        <ProgressBar Progress="{Binding Usage.Progress}" ProgressColor="{Binding Usage.Color}" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <Label Text="{Binding Usage.Percent}" TextColor="{Binding Usage.Color}" FontSize="12" />
+                                            <Label Grid.Column="1" Text="{Binding Usage.Detail}" Style="{StaticResource Muted}" FontSize="12" HorizontalTextAlignment="End" />
+                                        </Grid>
+                                        <Label Text="{Binding Used}" Style="{StaticResource Muted}" FontSize="12" />
+                                    </VerticalStackLayout>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <Label Text="Sin límite aprobado registrado." Style="{StaticResource Muted}" IsVisible="{Binding HasNoLimits}" />
+                        <Button Text="{Binding LimitActionText}" Command="{Binding IncreaseLimitCommand}" Style="{StaticResource SecondaryButton}" />
+                    </VerticalStackLayout>
+                </Border>
 
                 <Border Style="{StaticResource Card}">
                     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="8">
