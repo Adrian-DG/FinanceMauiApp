@@ -33,6 +33,21 @@ public record HealthReport(
     decimal NetWorth,
     bool HasEnoughData);
 
+/// <summary>Situación mensual actual (en RD$), con los mismos criterios de Salud financiera.</summary>
+/// <param name="LoanPayments">Cuotas de préstamos (ya incluidas en <paramref name="AvgExpenses"/>).</param>
+/// <param name="DebtInstallments">Cuotas de deudas personales (no incluidas en <paramref name="AvgExpenses"/>).</param>
+public record FinancialBaseline(
+    decimal AvgIncome,
+    decimal AvgExpenses,
+    decimal LoanPayments,
+    decimal DebtInstallments,
+    decimal EmergencyFund,
+    string Basis,
+    bool HasHistory)
+{
+    public bool HasData => AvgIncome > 0 || AvgExpenses > 0;
+}
+
 // ====================================================================== Cálculos (puros)
 
 public static class HealthCalculator
@@ -203,52 +218,13 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
         string F(decimal a) => Money.Format(a, Currency.DOP);
         string Pct(decimal p) => (p * 100).ToString("0.#") + " %";
 
-        var cal = await planning.GetCalendarAsync();
-        var accounts = await db.GetAllAsync<SavingsAccount>();
-        var accountCurrency = accounts.ToDictionary(a => a.Id, a => a.Currency);
-        var balances = await planning.GetBalancesAsync();
-        var movements = await db.GetAllAsync<AccountMovement>();
-        var cards = await db.GetAllAsync<CreditCard>();
-        var ledgers = new List<CardLedger>();
-        foreach (var c in cards) ledgers.Add(await planning.GetCardLedgerAsync(c, cal));
-        var investments = await db.GetAllAsync<Investment>();
-        var invSummaries = new List<(Investment Inv, InvestmentSummary S)>();
-        foreach (var i in investments.Where(i => !i.IsClosed))
-            invSummaries.Add((i, InvestmentCalculator.Summarize(i, await db.GetInvestmentEntriesAsync(i.Id), today)));
-
-        // ------------------------------------------------ Historia (meses completos con datos)
-        var dataDates = movements.Where(m => m.IsConfirmed).Select(m => m.Date.Date)
-            .Concat(ledgers.SelectMany(l => l.Transactions).Where(t => !HealthCalculator.IsOpeningBalance(t)).Select(t => t.Date.Date))
-            .ToList();
-        var thisMonth = new DateTime(today.Year, today.Month, 1);
-        var firstFull = dataDates.Count == 0 ? thisMonth
-            : dataDates.Min() is var first && first.Day <= 3 ? new DateTime(first.Year, first.Month, 1) : new DateTime(first.Year, first.Month, 1).AddMonths(1);
-        var fromMonth = firstFull > thisMonth.AddMonths(-HistoryMonths) ? firstFull : thisMonth.AddMonths(-HistoryMonths);
-        var flows = HealthCalculator.MonthlyFlows(movements, accountCurrency,
-            ledgers.SelectMany(l => l.Transactions), fromMonth, thisMonth, rate);
-        var full = flows.Where(f => f.Month < thisMonth).ToList();
-        var current = flows.LastOrDefault(f => f.Month == thisMonth);
-        var hasHistory = full.Count > 0;
-
-        // ------------------------------------------------ Lo programado (equivalente mensual)
-        var plannedIncome = (await db.GetAllAsync<Income>()).Where(Active).Sum(i => Dop(RecurrenceCalculator.MonthlyEquivalent(i), i.Currency));
-        var plannedExpenses = (await db.GetAllAsync<RecurringExpense>()).Where(Active).Sum(e => Dop(RecurrenceCalculator.MonthlyEquivalent(e), e.Currency));
-        decimal loanPayments = 0, loanBalance = 0;
-        foreach (var loan in await db.GetAllAsync<Loan>())
-        {
-            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan));
-            var balance = LoanCalculator.CurrentBalance(schedule, loan);
-            loanBalance += Dop(balance, loan.Currency);
-            if (balance > 0)
-                loanPayments += Dop(LoanCalculator.CurrentPayment(schedule, loan) * (loan.Frequency == LoanFrequency.SemiMonthly ? 2 : 1), loan.Currency);
-        }
-        plannedExpenses += loanPayments;
-        var plannedInvest = investments.Where(i => i.HasAutoContribution).Sum(i => Dop(HealthCalculator.MonthlyEquivalent(i.AutoAmount, i.AutoFrequency), i.Currency));
-
-        var avgIncome = hasHistory ? full.Average(f => f.Income) : plannedIncome;
-        var avgExpenses = hasHistory ? full.Average(f => f.Expenses) : plannedExpenses;
-        var avgInvested = hasHistory ? full.Average(f => f.Invested) : plannedInvest;
-        var basis = hasHistory ? $"promedio de {full.Count} {(full.Count == 1 ? "mes" : "meses")} completos" : "según lo programado";
+        var data = await LoadAsync(today, rate);
+        var (cal, accounts, balances, cards, ledgers, invSummaries) =
+            (data.Calendar, data.Accounts, data.Balances, data.Cards, data.Ledgers, data.Investments);
+        var (full, current, hasHistory) = (data.FullMonths, data.CurrentMonth, data.HasHistory);
+        var (plannedIncome, plannedExpenses, loanPayments, loanBalance) =
+            (data.PlannedIncome, data.PlannedExpenses, data.LoanPayments, data.LoanBalance);
+        var (avgIncome, avgExpenses, avgInvested, basis) = (data.AvgIncome, data.AvgExpenses, data.AvgInvested, data.Basis);
 
         // ================================================ 1. Gastos vs ingresos
         var flowFacts = new List<string>();
@@ -302,7 +278,7 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
         int? cardScore = null;
         string cardHeadline;
         decimal cardDebt = ledgers.Sum(l => Math.Max(0, Dop(l.Status.Dop.Current, Currency.DOP)) + Math.Max(0, Dop(l.Status.Usd.Current, Currency.USD)));
-        decimal cardPending = ledgers.Sum(l => Dop(l.Status.Dop.PendingFromCutoff, Currency.DOP) + Dop(l.Status.Usd.PendingFromCutoff, Currency.USD));
+        var cardPending = data.CardPending;
         if (cards.Count == 0)
         {
             cardHeadline = "No tiene tarjetas registradas";
@@ -347,11 +323,7 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
         // ================================================ 3. Fondo de emergencia
         var emergencyFacts = new List<string>();
         var emergencyInsights = new List<HealthInsight>();
-        var cash = accounts.Sum(a => Math.Max(0, Dop(balances.GetValueOrDefault(a.Id), a.Currency)));
-        var liquidInvestments = invSummaries
-            .Where(x => x.Inv.Kind == InvestmentKind.ComplementarySavings || (x.Inv.Kind == InvestmentKind.Fund && x.Inv.Structure == FundStructure.Open))
-            .Sum(x => Dop(x.S.CurrentValue, x.Inv.Currency));
-        var emergencyFund = Math.Max(0, cash + liquidInvestments - cardPending);
+        var (cash, liquidInvestments, emergencyFund) = (data.Cash, data.LiquidInvestments, data.EmergencyFund);
         var monthlyNeed = avgExpenses;
         int? emergencyScore = null;
         decimal months = 0;
@@ -513,7 +485,135 @@ public class FinancialHealthService(Database db, PlanningService planning, Budge
         var score = HealthCalculator.Overall([(flowScore, 30), (cardScore, 25), (emergencyScore, 25), (investScore, 20)]);
         var enough = flowScore.HasValue;
         return new HealthReport(score, enough ? HealthCalculator.LabelOf(score) : "Faltan datos", pillars, future, futureFacts, netWorth, enough);
+    }
 
-        static bool Active(RecurringItem i) => i.IsActive && (i.EndDate is null || i.EndDate.Value.Date >= DateTime.Today);
+    /// <summary>
+    /// Ingresos, gastos, cuotas y fondo de emergencia actuales (en RD$), calculados igual que en Salud financiera.
+    /// Es el "antes" del simulador de gastos.
+    /// </summary>
+    public async Task<FinancialBaseline> GetBaselineAsync(DateTime? asOf = null)
+    {
+        var today = (asOf ?? DateTime.Today).Date;
+        var rate = Money.UsdRate;
+        var data = await LoadAsync(today, rate);
+
+        // Las cuotas de deudas personales no cuentan en los flujos (MonthlyFlows excluye los movimientos de deudas).
+        decimal debtInstallments = 0;
+        foreach (var d in (await db.GetAllAsync<Debt>()).Where(d => d.Direction == DebtDirection.IOwe && d.InstallmentAmount > 0))
+        {
+            var balance = await planning.GetDebtBalanceAsync(d);
+            if (balance > 0)
+                debtInstallments += HealthCalculator.ToDop(Math.Min(balance, d.InstallmentAmount), d.Currency, rate);
+        }
+
+        return new FinancialBaseline(data.AvgIncome, data.AvgExpenses, data.LoanPayments, debtInstallments,
+            data.EmergencyFund, data.Basis, data.HasHistory);
+    }
+
+    private static bool Active(RecurringItem i) => i.IsActive && (i.EndDate is null || i.EndDate.Value.Date >= DateTime.Today);
+
+    /// <summary>Datos de la app que usan el diagnóstico y la línea base (montos en RD$).</summary>
+    private sealed class HealthData
+    {
+        public required BusinessCalendar Calendar { get; init; }
+        public required List<SavingsAccount> Accounts { get; init; }
+        public required Dictionary<int, decimal> Balances { get; init; }
+        public required List<CreditCard> Cards { get; init; }
+        public required List<CardLedger> Ledgers { get; init; }
+        public required List<(Investment Inv, InvestmentSummary S)> Investments { get; init; }
+        public required List<MonthFlow> FullMonths { get; init; }
+        public MonthFlow? CurrentMonth { get; init; }
+        public bool HasHistory => FullMonths.Count > 0;
+        public decimal PlannedIncome { get; init; }
+        /// <summary>Gastos recurrentes + cuotas de préstamos.</summary>
+        public decimal PlannedExpenses { get; init; }
+        public decimal LoanPayments { get; init; }
+        public decimal LoanBalance { get; init; }
+        public decimal AvgIncome { get; init; }
+        public decimal AvgExpenses { get; init; }
+        public decimal AvgInvested { get; init; }
+        public required string Basis { get; init; }
+        public decimal CardPending { get; init; }
+        public decimal Cash { get; init; }
+        public decimal LiquidInvestments { get; init; }
+        public decimal EmergencyFund { get; init; }
+    }
+
+    private async Task<HealthData> LoadAsync(DateTime today, decimal rate)
+    {
+        decimal Dop(decimal a, Currency c) => HealthCalculator.ToDop(a, c, rate);
+
+        var cal = await planning.GetCalendarAsync();
+        var accounts = await db.GetAllAsync<SavingsAccount>();
+        var accountCurrency = accounts.ToDictionary(a => a.Id, a => a.Currency);
+        var balances = await planning.GetBalancesAsync();
+        var movements = await db.GetAllAsync<AccountMovement>();
+        var cards = await db.GetAllAsync<CreditCard>();
+        var ledgers = new List<CardLedger>();
+        foreach (var c in cards) ledgers.Add(await planning.GetCardLedgerAsync(c, cal));
+        var investments = await db.GetAllAsync<Investment>();
+        var invSummaries = new List<(Investment Inv, InvestmentSummary S)>();
+        foreach (var i in investments.Where(i => !i.IsClosed))
+            invSummaries.Add((i, InvestmentCalculator.Summarize(i, await db.GetInvestmentEntriesAsync(i.Id), today)));
+
+        // ------------------------------------------------ Historia (meses completos con datos)
+        var dataDates = movements.Where(m => m.IsConfirmed).Select(m => m.Date.Date)
+            .Concat(ledgers.SelectMany(l => l.Transactions).Where(t => !HealthCalculator.IsOpeningBalance(t)).Select(t => t.Date.Date))
+            .ToList();
+        var thisMonth = new DateTime(today.Year, today.Month, 1);
+        var firstFull = dataDates.Count == 0 ? thisMonth
+            : dataDates.Min() is var first && first.Day <= 3 ? new DateTime(first.Year, first.Month, 1) : new DateTime(first.Year, first.Month, 1).AddMonths(1);
+        var fromMonth = firstFull > thisMonth.AddMonths(-HistoryMonths) ? firstFull : thisMonth.AddMonths(-HistoryMonths);
+        var flows = HealthCalculator.MonthlyFlows(movements, accountCurrency,
+            ledgers.SelectMany(l => l.Transactions), fromMonth, thisMonth, rate);
+        var full = flows.Where(f => f.Month < thisMonth).ToList();
+        var current = flows.LastOrDefault(f => f.Month == thisMonth);
+        var hasHistory = full.Count > 0;
+
+        // ------------------------------------------------ Lo programado (equivalente mensual)
+        var plannedIncome = (await db.GetAllAsync<Income>()).Where(Active).Sum(i => Dop(RecurrenceCalculator.MonthlyEquivalent(i), i.Currency));
+        var plannedExpenses = (await db.GetAllAsync<RecurringExpense>()).Where(Active).Sum(e => Dop(RecurrenceCalculator.MonthlyEquivalent(e), e.Currency));
+        decimal loanPayments = 0, loanBalance = 0;
+        foreach (var loan in await db.GetAllAsync<Loan>())
+        {
+            var schedule = LoanCalculator.Schedule(loan, cal, await planning.GetLoanPaidPredicateAsync(loan));
+            var balance = LoanCalculator.CurrentBalance(schedule, loan);
+            loanBalance += Dop(balance, loan.Currency);
+            if (balance > 0)
+                loanPayments += Dop(LoanCalculator.CurrentPayment(schedule, loan) * (loan.Frequency == LoanFrequency.SemiMonthly ? 2 : 1), loan.Currency);
+        }
+        plannedExpenses += loanPayments;
+        var plannedInvest = investments.Where(i => i.HasAutoContribution).Sum(i => Dop(HealthCalculator.MonthlyEquivalent(i.AutoAmount, i.AutoFrequency), i.Currency));
+
+        // ------------------------------------------------ Fondo de emergencia (cuentas + inversiones líquidas − tarjetas por pagar)
+        var cardPending = ledgers.Sum(l => Dop(l.Status.Dop.PendingFromCutoff, Currency.DOP) + Dop(l.Status.Usd.PendingFromCutoff, Currency.USD));
+        var cash = accounts.Sum(a => Math.Max(0, Dop(balances.GetValueOrDefault(a.Id), a.Currency)));
+        var liquidInvestments = invSummaries
+            .Where(x => x.Inv.Kind == InvestmentKind.ComplementarySavings || (x.Inv.Kind == InvestmentKind.Fund && x.Inv.Structure == FundStructure.Open))
+            .Sum(x => Dop(x.S.CurrentValue, x.Inv.Currency));
+
+        return new HealthData
+        {
+            Calendar = cal,
+            Accounts = accounts,
+            Balances = balances,
+            Cards = cards,
+            Ledgers = ledgers,
+            Investments = invSummaries,
+            FullMonths = full,
+            CurrentMonth = current,
+            PlannedIncome = plannedIncome,
+            PlannedExpenses = plannedExpenses,
+            LoanPayments = loanPayments,
+            LoanBalance = loanBalance,
+            AvgIncome = hasHistory ? full.Average(f => f.Income) : plannedIncome,
+            AvgExpenses = hasHistory ? full.Average(f => f.Expenses) : plannedExpenses,
+            AvgInvested = hasHistory ? full.Average(f => f.Invested) : plannedInvest,
+            Basis = hasHistory ? $"promedio de {full.Count} {(full.Count == 1 ? "mes" : "meses")} completos" : "según lo programado",
+            CardPending = cardPending,
+            Cash = cash,
+            LiquidInvestments = liquidInvestments,
+            EmergencyFund = Math.Max(0, cash + liquidInvestments - cardPending)
+        };
     }
 }

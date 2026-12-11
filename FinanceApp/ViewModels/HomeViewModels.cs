@@ -422,7 +422,8 @@ public partial class MoreViewModel : BaseViewModel
             new("🗓", "Reporte mensual", "Ingresos, gastos, ahorro e inversiones del mes", Routes.Report),
             new("📊", "Presupuestos", "Límite mensual por categoría", Routes.Budgets),
             new("🎯", "Metas de ahorro", "Viaje, emergencia, inicial de casa…", Routes.Goals),
-            new("📉", "Flujo de caja", "Su saldo proyectado a 30, 60 y 90 días", Routes.CashFlow)
+            new("📉", "Flujo de caja", "Su saldo proyectado a 30, 60 y 90 días", Routes.CashFlow),
+            new("🧪", "Simulador de gastos", "¿Me alcanza para un nuevo compromiso?", Routes.ExpenseSimulator)
         ]),
         new("Ingresos y gastos fijos",
         [

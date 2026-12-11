@@ -22,7 +22,6 @@ public class CashFlowDayRow(CashFlowDay day, Currency currency, decimal minimum)
 public partial class CashFlowViewModel(CashFlowService cashFlow) : BaseViewModel
 {
     private List<CashFlowSeries> _series = [];
-    private readonly List<ScheduledItem> _simulation = [];
 
     public CashFlowChart Chart { get; } = new();
 
@@ -43,11 +42,6 @@ public partial class CashFlowViewModel(CashFlowService cashFlow) : BaseViewModel
     [ObservableProperty] public partial string Minimum { get; set; } = string.Empty;
     [ObservableProperty] public partial string MinimumLabel { get; set; } = string.Empty;
 
-    // Simulación
-    [ObservableProperty] public partial string SimAmount { get; set; } = string.Empty;
-    [ObservableProperty] public partial DateTime SimDate { get; set; } = DateTime.Today.AddDays(7);
-    [ObservableProperty] public partial string SimulationText { get; set; } = string.Empty;
-    [ObservableProperty] public partial bool IsSimulating { get; set; }
 
     private int Horizon
     {
@@ -71,7 +65,7 @@ public partial class CashFlowViewModel(CashFlowService cashFlow) : BaseViewModel
         try
         {
             foreach (var h in Horizons) h.IsSelected = h.Value == Horizon;
-            _series = await cashFlow.ProjectAsync(Horizon, _simulation);
+            _series = await cashFlow.ProjectAsync(Horizon);
             if (_series.All(s => s.Currency != SelectedCurrency)) SelectedCurrency = _series[0].Currency;
 
             CurrencyChips.Clear();
@@ -156,46 +150,7 @@ public partial class CashFlowViewModel(CashFlowService cashFlow) : BaseViewModel
         await Refresh();
     }
 
-    /// <summary>"¿Y si gasto X el día Y?": agrega un gasto hipotético que no se guarda.</summary>
+    /// <summary>"¿Y si gasto…?": abre el simulador de gastos.</summary>
     [RelayCommand]
-    private async Task Simulate()
-    {
-        if (!Parse.TryDecimal(SimAmount, out var amount) || amount <= 0)
-        {
-            await AlertAsync("Indique el monto del gasto a simular.");
-            return;
-        }
-        if (SimDate.Date < DateTime.Today)
-        {
-            await AlertAsync("La fecha de la simulación debe ser hoy o posterior.");
-            return;
-        }
-        var before = _series.First(x => x.Currency == SelectedCurrency);
-        _simulation.Add(new ScheduledItem
-        {
-            Date = SimDate.Date, Concept = "Simulación (no guardado)", Currency = SelectedCurrency, Amount = -amount
-        });
-        if (SimDate.Date > DateTime.Today.AddDays(Horizon))
-            Horizon = Horizons.Select(h => h.Value).FirstOrDefault(v => SimDate.Date <= DateTime.Today.AddDays(v), 90);
-        await Refresh();
-
-        var after = _series.First(x => x.Currency == SelectedCurrency);
-        var c = SelectedCurrency;
-        var total = _simulation.Where(i => i.Currency == c).Sum(i => -i.Amount);
-        IsSimulating = true;
-        SimulationText = $"Simulando gastos por {Money.Format(total, c)}. "
-            + (after.FirstBelowZero is { } z
-                ? $"Su saldo quedaría negativo el {Money.ShortDate(z.Date)} ({Money.Format(z.Balance, c)})."
-                : $"El saldo más bajo sería {Money.Format(after.Lowest.Balance, c)} el {Money.ShortDate(after.Lowest.Date)} (antes: {Money.Format(before.Lowest.Balance, c)}).");
-        SimAmount = string.Empty;
-    }
-
-    [RelayCommand]
-    private async Task ClearSimulation()
-    {
-        _simulation.Clear();
-        IsSimulating = false;
-        SimulationText = string.Empty;
-        await Refresh();
-    }
+    private Task OpenSimulator() => GoToAsync(Routes.ExpenseSimulator);
 }

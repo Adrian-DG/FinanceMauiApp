@@ -89,22 +89,9 @@
                 <Border Style="{StaticResource Card}">
                     <VerticalStackLayout Spacing="4">
                         <Label Text="¿Y si gasto…?" Style="{StaticResource Strong}" />
-                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                            <VerticalStackLayout>
-                                <Label Text="Monto" Style="{StaticResource FieldLabel}" />
-                                <Entry Text="{Binding SimAmount}" Keyboard="Numeric" Placeholder="0.00" />
-                            </VerticalStackLayout>
-                            <VerticalStackLayout Grid.Column="1">
-                                <Label Text="Fecha" Style="{StaticResource FieldLabel}" />
-                                <DatePicker Date="{Binding SimDate}" Format="dd/MM/yyyy" />
-                            </VerticalStackLayout>
-                        </Grid>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0">
-                            <Button Text="Simular" Command="{Binding SimulateCommand}" Style="{StaticResource SecondaryButton}" />
-                            <Button Grid.Column="1" Text="Quitar simulación" Command="{Binding ClearSimulationCommand}" IsVisible="{Binding IsSimulating}" Style="{StaticResource SecondaryButton}" />
-                        </Grid>
-                        <Label Text="{Binding SimulationText}" IsVisible="{Binding IsSimulating}" FontSize="13" Margin="0,4,0,0" />
-                        <Label Text="La simulación no guarda nada." Style="{StaticResource Muted}" FontSize="12" />
+                        <Label Text="Simule una compra, una suscripción, un préstamo o una deuda y vea cómo afectaría su saldo, lo disponible cada mes y su salud financiera."
+                               Style="{StaticResource Muted}" FontSize="12" />
+                        <Button Text="Abrir simulador de gastos" Command="{Binding OpenSimulatorCommand}" Style="{StaticResource SecondaryButton}" Margin="0,6,0,0" />
                     </VerticalStackLayout>
                 </Border>
 

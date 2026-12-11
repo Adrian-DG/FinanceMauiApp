@@ -13,6 +13,8 @@ public class CashFlowChart : IDrawable
 
     public IReadOnlyList<CashFlowPoint> Points { get; set; } = [];
     public decimal Minimum { get; set; }
+    /// <summary>Proyección de comparación (p. ej. sin la simulación): se dibuja punteada, detrás de <see cref="Points"/>.</summary>
+    public IReadOnlyList<CashFlowPoint> BaselinePoints { get; set; } = [];
 
     private static Color Res(string key, Color fallback) =>
         Application.Current?.Resources.TryGetValue(key, out var v) == true && v is Color c ? c : fallback;
@@ -35,8 +37,10 @@ public class CashFlowChart : IDrawable
         if (w <= 0 || h <= 0) return;
 
         var values = Points.Select(p => (double)p.Balance).ToList();
-        var lo = Math.Min(values.Min(), 0);
-        var hi = Math.Max(values.Max(), (double)Minimum);
+        var baseline = BaselinePoints.Count == Points.Count ? BaselinePoints.Select(p => (double)p.Balance).ToList() : [];
+        var all = values.Concat(baseline).ToList();
+        var lo = Math.Min(all.Min(), 0);
+        var hi = Math.Max(all.Max(), (double)Minimum);
         if (Minimum > 0) lo = Math.Min(lo, (double)Minimum);
         if (hi - lo < 1) hi = lo + 1;
         var pad = (hi - lo) * 0.08;
@@ -85,17 +89,28 @@ public class CashFlowChart : IDrawable
         }
 
         // Saldo proyectado (escalonado: el saldo cambia de un día a otro).
-        var path = new PathF();
-        path.MoveTo(X(0), Y(values[0]));
-        for (var i = 1; i < values.Count; i++)
+        PathF Steps(List<double> v)
         {
-            path.LineTo(X(i), Y(values[i - 1]));
-            path.LineTo(X(i), Y(values[i]));
+            var p = new PathF();
+            p.MoveTo(X(0), Y(v[0]));
+            for (var i = 1; i < v.Count; i++)
+            {
+                p.LineTo(X(i), Y(v[i - 1]));
+                p.LineTo(X(i), Y(v[i]));
+            }
+            return p;
+        }
+        if (baseline.Count > 0)
+        {
+            canvas.StrokeDashPattern = [5, 4];
+            canvas.StrokeColor = muted;
+            canvas.StrokeSize = 1.5f;
+            canvas.DrawPath(Steps(baseline));
         }
         canvas.StrokeDashPattern = null;
         canvas.StrokeColor = line;
         canvas.StrokeSize = 2;
-        canvas.DrawPath(path);
+        canvas.DrawPath(Steps(values));
 
         // Punto más bajo.
         var low = values.IndexOf(values.Min());

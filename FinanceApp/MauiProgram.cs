@@ -83,6 +83,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<CashFlowService>();
         builder.Services.AddSingleton<DebtPlannerService>();
         builder.Services.AddTransient<CashFlowViewModel>().AddTransient<CashFlowPage>();
+        builder.Services.AddSingleton<ExpenseSimulatorService>();
+        builder.Services.AddTransient<ExpenseSimulatorViewModel>().AddTransient<ExpenseSimulatorPage>();
         builder.Services.AddTransient<DebtStrategyViewModel>().AddTransient<DebtStrategyPage>();
         builder.Services.AddSingleton<ReportService>();
         builder.Services.AddSingleton<NetWorthService>();
