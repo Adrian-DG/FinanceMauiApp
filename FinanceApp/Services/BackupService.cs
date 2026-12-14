@@ -138,6 +138,9 @@ public class BackupService(Database db)
         }
     }
 
+    /// <summary>Elimina uno de los respaldos de la carpeta pública.</summary>
+    public Task DeleteAsync(BackupInfo backup) => PublicFolder.DeleteAsync(backup);
+
     /// <summary>Una vez por instalación: si la app está vacía, ofrecer restaurar un respaldo.</summary>
     public async Task<bool> ShouldOfferRestoreAsync()
     {
@@ -176,6 +179,16 @@ internal static class PublicFolder
     public static Task CopyToAsync(BackupInfo backup, string target)
     {
         File.Copy(backup.Location, target, overwrite: true);
+        return Task.CompletedTask;
+    }
+
+    public static Task DeleteAsync(BackupInfo backup)
+    {
+        // Solo archivos dentro de la carpeta de respaldos.
+        var full = Path.GetFullPath(backup.Location);
+        if (!string.Equals(Path.GetDirectoryName(full), Path.GetFullPath(Dir), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("El archivo no está en la carpeta de respaldos.");
+        if (File.Exists(full)) File.Delete(full);
         return Task.CompletedTask;
     }
 #elif ANDROID
@@ -237,9 +250,18 @@ internal static class PublicFolder
         await using var output = File.Create(target);
         await input.CopyToAsync(output);
     }
+
+    public static Task DeleteAsync(BackupInfo backup)
+    {
+        var resolver = Platform.AppContext.ContentResolver!;
+        if (resolver.Delete(Android.Net.Uri.Parse(backup.Location)!, null, null) == 0)
+            throw new IOException("No se pudo eliminar el respaldo.");
+        return Task.CompletedTask;
+    }
 #else
     public static Task<string> SaveAsync(string source, string name, string? prunePrefix, int keep) => throw new PlatformNotSupportedException();
     public static Task<List<BackupInfo>> ListAsync() => Task.FromResult(new List<BackupInfo>());
     public static Task CopyToAsync(BackupInfo backup, string target) => throw new PlatformNotSupportedException();
+    public static Task DeleteAsync(BackupInfo backup) => throw new PlatformNotSupportedException();
 #endif
 }

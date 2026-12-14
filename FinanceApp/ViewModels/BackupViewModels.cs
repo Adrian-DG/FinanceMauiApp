@@ -119,6 +119,32 @@ public partial class BackupViewModel(BackupService backups) : BaseViewModel
         }
     }
 
+    [RelayCommand]
+    private async Task DeleteRowAsync(BackupRow? row)
+    {
+        if (row is null || IsBusy) return;
+        if (!await ConfirmAsync(
+                $"Se eliminará el respaldo \"{row.Name}\". Esta acción no se puede deshacer. ¿Continuar?",
+                "Eliminar respaldo", "Eliminar", "Cancelar")) return;
+        IsBusy = true;
+        try
+        {
+            await backups.DeleteAsync(row.Info);
+            Backups.Remove(row);
+            HasBackups = Backups.Count > 0;
+            Toast.Show("Respaldo eliminado");
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex);
+            await ErrorAsync(ex, "No se pudo eliminar el respaldo");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     private Task<bool> ConfirmRestoreAsync(string name) => ConfirmAsync(
         $"Se reemplazarán TODOS los datos actuales por los del respaldo \"{name}\". ¿Continuar?", "Restaurar respaldo");
 

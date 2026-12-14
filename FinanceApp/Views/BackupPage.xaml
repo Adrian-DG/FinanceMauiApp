@@ -38,13 +38,16 @@
                     <VerticalStackLayout Spacing="6" BindableLayout.ItemsSource="{Binding Backups}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="vm:BackupRow">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                     <VerticalStackLayout VerticalOptions="Center">
                                         <Label Text="{Binding Name}" FontSize="13" />
                                         <Label Text="{Binding Detail}" Style="{StaticResource Muted}" FontSize="12" />
                                     </VerticalStackLayout>
                                     <Button Grid.Column="1" Text="Restaurar" Style="{StaticResource SecondaryButton}" VerticalOptions="Center"
                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:BackupViewModel}}, Path=RestoreRowCommand, x:DataType=vm:BackupViewModel}"
+                                            CommandParameter="{Binding .}" />
+                                    <Button Grid.Column="2" Text="Eliminar" Style="{StaticResource DangerButton}" VerticalOptions="Center"
+                                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:BackupViewModel}}, Path=DeleteRowCommand, x:DataType=vm:BackupViewModel}"
                                             CommandParameter="{Binding .}" />
                                 </Grid>
                             </DataTemplate>
