@@ -74,7 +74,6 @@ public class CardsViewModel(Database db, PlanningService planning) : ListViewMod
             var st = ledger.Status;
             dop += st.Dop.Current;
             usd += st.Usd.Current;
-            var due = st.Dop.PendingFromCutoff > 0 || st.Usd.PendingFromCutoff > 0;
             var extras = "";
             if (ledger.HasInstallmentLine)
                 extras += $"\nCuotas por facturar: {Money.Format(ledger.Line.Used, Currency.DOP)}";
@@ -87,7 +86,7 @@ public class CardsViewModel(Database db, PlanningService planning) : ListViewMod
                 Subtitle = $"{banks.GetValueOrDefault(card.BankId, "?")}\nCorte: {Money.Date(st.NextCycle.Cutoff)}\nPago: {Money.Date(st.UpcomingPayment)}{extras}",
                 Right = Money.Format(st.Dop.Current, Currency.DOP),
                 RightDetail = ledger.HasUsd ? Money.Format(st.Usd.Current, Currency.USD) : string.Empty,
-                Badge = due && st.LastCycle.PaymentDue >= DateTime.Today ? "Pago pendiente" : string.Empty,
+                Badge = st.IsOverdue ? "Pago vencido" : st.IsPaymentDue ? "Pago pendiente" : string.Empty,
                 Tone = st.Dop.Current > 0 ? Tone.Negative : Tone.Neutral,
                 Usage = new[] { UsageBar.For(st.Dop), UsageBar.For(st.Usd) }.OfType<UsageBar>().ToList()
             });

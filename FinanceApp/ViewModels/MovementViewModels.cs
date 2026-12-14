@@ -421,8 +421,13 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
             o.ValueText = o.Kind switch
             {
                 CardPaymentKind.StatementBalance when bal is not null =>
-                    bal.PendingFromCutoff > 0 ? Money.Format(bal.PendingFromCutoff, cur)
-                    : bal.AtCutoff > 0 ? "Pagado ✓" : Money.Format(0, cur),
+                    bal.CutoffState switch
+                    {
+                        CutoffPaymentState.Partial => $"Faltan {Money.Format(bal.PendingFromCutoff, cur)} (abonado {Money.Format(bal.PaidToCutoff, cur)})",
+                        CutoffPaymentState.Pending => Money.Format(bal.PendingFromCutoff, cur),
+                        CutoffPaymentState.Paid => "Pagado ✓",
+                        _ => Money.Format(0, cur)
+                    },
                 CardPaymentKind.CurrentBalance when bal is not null => Money.Format(Math.Max(0, bal.Current), cur),
                 CardPaymentKind.Minimum => AmountFor(CardPaymentKind.Minimum) is { } m ? Money.Format(m, cur) : "Indíquelo",
                 CardPaymentKind.Other => "Monto libre",
@@ -472,6 +477,9 @@ public partial class MovementEditViewModel(Database db, PlanningService planning
         if (ShowToAccount && SelectedToAccount?.Id == SelectedAccount.Id) return Fail(nameof(SelectedToAccount), "La cuenta destino debe ser distinta.");
         if (Type == MovementType.CardPayment && SelectedCard is null) return Fail(nameof(SelectedCard), "Seleccione la tarjeta a pagar.");
         if (Type == MovementType.CardPayment && PaymentKind == CardPaymentKind.Minimum && (!Parse.TryDecimal(MinimumAmount, out var min) || min <= 0)) return Fail(nameof(MinimumAmount), "Indique el pago mínimo que aparece en su estado de cuenta.");
+        if (Type == MovementType.CardPayment && PaymentBalance is { } owed
+            && CardCalculator.PaymentLimitError(owed, a, PaymentKind == CardPaymentKind.Minimum ? Parse.Decimal(MinimumAmount) : null) is { } limitError)
+            return Fail(PaymentKind == CardPaymentKind.Minimum ? nameof(MinimumAmount) : nameof(Amount), limitError);
         return null;
     }
 

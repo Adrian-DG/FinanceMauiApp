@@ -82,6 +82,14 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
     private CreditCard? _card;
     private RewardsStatus? _rewards;
 
+    /// <summary>Saldo al corte: 0 si se pagó completo; con abono parcial, lo facturado y lo abonado.</summary>
+    private static string CutoffText(CurrencyBalance b) => b.CutoffState switch
+    {
+        CutoffPaymentState.Paid => $"{Money.Format(0, b.Currency)}\nPagado ✓",
+        CutoffPaymentState.Partial => $"{Money.Format(b.AtCutoff, b.Currency)}\nAbonado {Money.Format(b.PaidToCutoff, b.Currency)}",
+        _ => Money.Format(b.CutoffToShow, b.Currency)
+    };
+
     public void ApplyQueryAttributes(IDictionary<string, object> query) =>
         _id = query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
 
@@ -100,16 +108,16 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
         CardName = card.Name + (string.IsNullOrWhiteSpace(card.LastFourDigits) ? "" : $" ****{card.LastFourDigits}");
         BankName = bank?.Name ?? string.Empty;
         LastCutoff = Money.Date(st.LastCycle.Cutoff);
-        LastPayment = Money.Date(st.LastCycle.PaymentDue) + (st.LastCycle.PaymentDue < DateTime.Today ? " (vencida)" : "");
+        LastPayment = Money.Date(st.LastCycle.PaymentDue) + (st.IsOverdue ? " (vencida)" : "");
         NextCutoff = Money.Date(st.NextCycle.Cutoff);
         NextPayment = Money.Date(st.NextCycle.PaymentDue);
 
         DopCurrent = Money.Format(st.Dop.Current, Currency.DOP);
-        DopAtCutoff = Money.Format(st.Dop.AtCutoff, Currency.DOP);
+        DopAtCutoff = CutoffText(st.Dop);
         DopPending = Money.Format(st.Dop.PendingFromCutoff, Currency.DOP);
         DopAvailable = Money.Format(st.Dop.Available, Currency.DOP);
         UsdCurrent = Money.Format(st.Usd.Current, Currency.USD);
-        UsdAtCutoff = Money.Format(st.Usd.AtCutoff, Currency.USD);
+        UsdAtCutoff = CutoffText(st.Usd);
         UsdPending = Money.Format(st.Usd.PendingFromCutoff, Currency.USD);
         UsdAvailable = Money.Format(st.Usd.Available, Currency.USD);
 
@@ -124,9 +132,10 @@ public partial class CardDetailViewModel(Database db, PlanningService planning) 
                     usage));
         HasLimits = Limits.Count > 0;
         LimitActionText = HasLimits ? "Aumentar límite" : "Registrar límite";
-        var due = st.Dop.PendingFromCutoff > 0 || st.Usd.PendingFromCutoff > 0;
-        HasPaymentBadge = due && st.LastCycle.PaymentDue >= DateTime.Today;
-        PaymentBadge = HasPaymentBadge ? $"Pago pendiente · vence el {Money.ShortDate(st.LastCycle.PaymentDue)}" : string.Empty;
+        HasPaymentBadge = st.HasPendingStatement;
+        PaymentBadge = st.IsOverdue ? $"Pago vencido · venció el {Money.ShortDate(st.LastCycle.PaymentDue)}"
+            : st.IsPaymentDue ? $"Pago pendiente · vence el {Money.ShortDate(st.LastCycle.PaymentDue)}"
+            : string.Empty;
 
         // Línea de cuotas
         HasInstallmentLine = ledger.HasInstallmentLine;

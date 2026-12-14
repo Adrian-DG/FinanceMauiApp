@@ -32,9 +32,37 @@ public class BusinessCalendar
 
 public record CardCycle(DateTime Cutoff, DateTime PaymentDue);
 
+/// <summary>Cómo va el pago del último corte.</summary>
+public enum CutoffPaymentState
+{
+    NothingBilled, // no se facturó nada (o quedó saldo a favor)
+    Pending,       // no se ha abonado nada
+    Partial,       // se abonó una parte: el corte sigue pendiente
+    Paid           // pagado completo
+}
+
+/// <summary>
+/// Saldos de una moneda. <see cref="AtCutoff"/> es lo facturado en el último corte (no cambia al pagar);
+/// <see cref="PendingFromCutoff"/> es lo que falta de él después de los pagos posteriores al corte.
+/// </summary>
 public record CurrencyBalance(Currency Currency, decimal Limit, decimal Current, decimal AtCutoff, decimal PendingFromCutoff)
 {
     public decimal Available => Limit - Current;
+
+    /// <summary>Abonado al último corte después de la fecha de corte (hasta lo facturado).</summary>
+    public decimal PaidToCutoff => Math.Max(0, AtCutoff) - PendingFromCutoff;
+
+    public CutoffPaymentState CutoffState =>
+        AtCutoff <= 0 ? CutoffPaymentState.NothingBilled
+        : PendingFromCutoff <= 0 ? CutoffPaymentState.Paid
+        : PaidToCutoff > 0 ? CutoffPaymentState.Partial
+        : CutoffPaymentState.Pending;
+
+    /// <summary>Saldo al corte que se muestra: 0 si ya se pagó completo; si no, lo facturado.</summary>
+    public decimal CutoffToShow => CutoffState == CutoffPaymentState.Paid ? 0 : Math.Max(0, AtCutoff);
+
+    /// <summary>Lo máximo que se puede pagar: lo que se debe hoy (saldo actual).</summary>
+    public decimal MaxPayment => Math.Max(0, Current);
 }
 
 public record CardStatus(
@@ -44,8 +72,23 @@ public record CardStatus(
     CurrencyBalance Dop,
     CurrencyBalance Usd)
 {
-    /// <summary>Próxima fecha de pago relevante (la del último corte si aún no ha pasado).</summary>
-    public DateTime UpcomingPayment => LastCycle.PaymentDue >= DateTime.Today ? LastCycle.PaymentDue : NextCycle.PaymentDue;
+    /// <summary>Fecha a la que se calcularon los saldos.</summary>
+    public DateTime AsOf { get; init; } = DateTime.Today;
+
+    /// <summary>Queda algo por pagar del último corte (en alguna moneda).</summary>
+    public bool HasPendingStatement => Dop.PendingFromCutoff > 0 || Usd.PendingFromCutoff > 0;
+
+    /// <summary>Lo pendiente del último corte ya pasó su fecha límite.</summary>
+    public bool IsOverdue => HasPendingStatement && LastCycle.PaymentDue < AsOf;
+
+    /// <summary>Pago pendiente del último corte que aún está a tiempo.</summary>
+    public bool IsPaymentDue => HasPendingStatement && LastCycle.PaymentDue >= AsOf;
+
+    /// <summary>
+    /// Próxima fecha de pago relevante: la del último corte mientras quede algo pendiente de él
+    /// (aunque esté vencida); si ya se pagó, la del próximo corte.
+    /// </summary>
+    public DateTime UpcomingPayment => HasPendingStatement ? LastCycle.PaymentDue : NextCycle.PaymentDue;
 }
 
 public static class CardCalculator
@@ -58,31 +101,33 @@ public static class CardCalculator
         return new CardCycle(cutoff, payment);
     }
 
+    /// <summary>
+    /// Mes (día 1) del primer corte en o después de <paramref name="date"/>. El corte ajustado a día
+    /// laborable puede caer en otro mes (ej. día 31 → 1.º del mes siguiente, o día 1 → último del anterior),
+    /// así que se compara con la fecha ya ajustada en vez de suponer que cae en el mes de la fecha.
+    /// </summary>
+    public static DateTime FirstCycleMonthOnOrAfter(CreditCard card, DateTime date, BusinessCalendar cal)
+    {
+        var month = new DateTime(date.Year, date.Month, 1).AddMonths(-1);
+        for (var i = 0; i < 4; i++, month = month.AddMonths(1))
+            if (CycleFor(card, month.Year, month.Month, cal).Cutoff >= date.Date)
+                return month;
+        return month;
+    }
+
     /// <summary>Último corte ocurrido (≤ fecha) y el próximo corte (&gt; fecha).</summary>
     public static (CardCycle Last, CardCycle Next) Cycles(CreditCard card, DateTime date, BusinessCalendar cal)
     {
-        var month = new DateTime(date.Year, date.Month, 1);
-        var current = CycleFor(card, month.Year, month.Month, cal);
-        if (current.Cutoff <= date.Date)
-        {
-            var next = month.AddMonths(1);
-            return (current, CycleFor(card, next.Year, next.Month, cal));
-        }
-        var prev = month.AddMonths(-1);
-        return (CycleFor(card, prev.Year, prev.Month, cal), current);
+        var next = FirstCycleMonthOnOrAfter(card, date.Date.AddDays(1), cal);
+        var prev = next.AddMonths(-1);
+        return (CycleFor(card, prev.Year, prev.Month, cal), CycleFor(card, next.Year, next.Month, cal));
     }
 
     /// <summary>Fecha límite de pago del corte en que se factura un cargo hecho en <paramref name="chargeDate"/>.</summary>
     public static DateTime PaymentDueFor(CreditCard card, DateTime chargeDate, BusinessCalendar cal)
     {
-        var month = new DateTime(chargeDate.Year, chargeDate.Month, 1);
-        var cycle = CycleFor(card, month.Year, month.Month, cal);
-        if (cycle.Cutoff < chargeDate.Date)
-        {
-            var next = month.AddMonths(1);
-            cycle = CycleFor(card, next.Year, next.Month, cal);
-        }
-        return cycle.PaymentDue;
+        var month = FirstCycleMonthOnOrAfter(card, chargeDate, cal);
+        return CycleFor(card, month.Year, month.Month, cal).PaymentDue;
     }
 
     /// <summary>Ciclos cuyo pago vence dentro del rango.</summary>
@@ -108,7 +153,9 @@ public static class CardCalculator
         (decimal Cutoff, decimal Current) dop, (decimal Cutoff, decimal Current) usd)
     {
         var list = new List<CardTransaction>();
-        var after = lastCutoff.AddDays(1) > today ? today : lastCutoff.AddDays(1);
+        // Siempre el día siguiente al corte (aunque sea mañana): si cayera el mismo día del corte,
+        // se sumaría al saldo al corte en vez de solo al saldo actual.
+        var after = lastCutoff.Date.AddDays(1);
         foreach (var ((cutoff, current), cur) in new[] { (dop, Currency.DOP), (usd, Currency.USD) })
         {
             if (cutoff > 0)
@@ -140,7 +187,41 @@ public static class CardCalculator
         var (last, next) = Cycles(card, day, cal);
         return new CardStatus(card, last, next,
             Balance(Currency.DOP, card.LimitDop, txs, last.Cutoff),
-            Balance(Currency.USD, card.LimitUsd, txs, last.Cutoff));
+            Balance(Currency.USD, card.LimitUsd, txs, last.Cutoff)) { AsOf = day };
+    }
+
+    /// <summary>
+    /// Valida un pago a la tarjeta: nunca más de lo que se debe hoy (saldo actual), y el mínimo
+    /// indicado no puede ser mayor que lo facturado al corte. Devuelve el mensaje de error o null.
+    /// </summary>
+    public static string? PaymentLimitError(CurrencyBalance owed, decimal amount, decimal? minimum = null)
+    {
+        if (minimum is { } min && min > Math.Max(0, owed.AtCutoff))
+            return $"El pago mínimo no puede ser mayor que el saldo al corte ({Money.Format(Math.Max(0, owed.AtCutoff), owed.Currency)}).";
+        if (owed.MaxPayment <= 0 && amount > 0)
+            return "La tarjeta no tiene saldo pendiente en esta moneda.";
+        if (amount > owed.MaxPayment)
+            return $"No puede pagar más de lo que debe: el saldo actual es {Money.Format(owed.MaxPayment, owed.Currency)}.";
+        return null;
+    }
+
+    /// <summary>
+    /// Monto a pagar en la fecha límite de un ciclo: si es el último corte, lo pendiente de ese corte;
+    /// si es el próximo, lo que se facturará en él (saldo al próximo corte − lo pendiente del último),
+    /// de modo que un saldo a favor o los pagos de más se descuentan de los consumos nuevos.
+    /// <paramref name="txs"/> debe incluir las cuotas que se facturan hasta el próximo corte.
+    /// </summary>
+    public static decimal PaymentForCycle(CardCycle cycle, CardStatus status, Currency cur, IEnumerable<CardTransaction> txs)
+    {
+        var bal = cur == Currency.USD ? status.Usd : status.Dop;
+        if (cycle.Cutoff == status.LastCycle.Cutoff)
+            return bal.PendingFromCutoff;
+        if (cycle.Cutoff != status.NextCycle.Cutoff)
+            return 0;
+        var sinceCutoff = txs
+            .Where(t => t.Currency == cur && t.Date.Date > status.LastCycle.Cutoff && t.Date.Date <= status.NextCycle.Cutoff)
+            .Sum(SignedAmount);
+        return Math.Max(0, bal.AtCutoff + sinceCutoff - bal.PendingFromCutoff);
     }
 
     private static CurrencyBalance Balance(Currency c, decimal limit, IReadOnlyList<CardTransaction> txs, DateTime lastCutoff)
@@ -192,9 +273,7 @@ public static class InstallmentCalculator
         var rate = Math.Max(0, plan.AnnualRate) / 1200m;
         var payment = LoanCalculator.Pmt(plan.Amount, rate, n);
 
-        var month = new DateTime(plan.PurchaseDate.Year, plan.PurchaseDate.Month, 1);
-        if (CardCalculator.CycleFor(card, month.Year, month.Month, cal).Cutoff < plan.PurchaseDate.Date)
-            month = month.AddMonths(1);
+        var month = CardCalculator.FirstCycleMonthOnOrAfter(card, plan.PurchaseDate, cal);
 
         var balance = plan.Amount;
         for (var k = 1; k <= n; k++)

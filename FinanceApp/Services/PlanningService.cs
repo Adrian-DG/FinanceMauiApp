@@ -360,7 +360,7 @@ public class PlanningService(Database db)
                 if (handled.Contains(Key(RecurringKind.Card, card.Id, cycle.PaymentDue))) continue;
                 foreach (var cur in new[] { Currency.DOP, Currency.USD })
                 {
-                    var amount = CardPaymentFor(cycle, status, cur, txs);
+                    var amount = CardCalculator.PaymentForCycle(cycle, status, cur, txs);
                     // Descontar pagos ya programados desde una cuenta para no contarlos dos veces.
                     foreach (var p in pendingCardPayments.Where(p => p.CreditCardId == card.Id && accounts.TryGetValue(p.AccountId, out var a) && a.Currency == cur))
                     {
@@ -404,25 +404,6 @@ public class PlanningService(Database db)
 
         items.Sort((a, b) => a.Date.CompareTo(b.Date));
         return items;
-    }
-
-    /// <summary>
-    /// Monto a pagar en un ciclo: si el corte ya pasó, lo pendiente de ese corte;
-    /// si es el próximo corte, los consumos netos realizados después del último corte.
-    /// </summary>
-    private static decimal CardPaymentFor(CardCycle cycle, CardStatus status, Currency cur, List<CardTransaction> txs)
-    {
-        var bal = cur == Currency.USD ? status.Usd : status.Dop;
-        if (cycle.Cutoff == status.LastCycle.Cutoff)
-            return bal.PendingFromCutoff;
-        if (cycle.Cutoff == status.NextCycle.Cutoff)
-        {
-            var newCharges = txs.Where(t => t.Currency == cur && t.Date.Date > status.LastCycle.Cutoff && t.Type == TransactionType.Charge).Sum(t => t.Amount);
-            var paidAfter = txs.Where(t => t.Currency == cur && t.Date.Date > status.LastCycle.Cutoff && t.Type == TransactionType.Payment).Sum(t => t.Amount);
-            var overpaid = Math.Max(0, paidAfter - Math.Max(0, bal.AtCutoff));
-            return Math.Max(0, newCharges - overpaid);
-        }
-        return 0;
     }
 
     // ---------------------------------------------------------------- Proyección
