@@ -107,6 +107,8 @@ public class ListRow
     public string Badge { get; init; } = string.Empty;
     public Tone Tone { get; init; }
     public bool IsChild { get; init; }
+    /// <summary>Ruta propia de la fila; si es null se usa la de la lista (p. ej. una suscripción dentro de Gastos recurrentes).</summary>
+    public string? Route { get; init; }
     /// <summary>Barras de uso (p. ej. consumo de una tarjeta frente a su límite).</summary>
     public IReadOnlyList<UsageBar> Usage { get; init; } = [];
     public bool HasUsage => Usage.Count > 0;
@@ -193,7 +195,7 @@ public abstract partial class ListViewModelBase : BaseViewModel
     private Task Add() => GoToAsync(NewRoute);
 
     [RelayCommand]
-    private Task Open(ListRow? row) => row is null ? Task.CompletedTask : GoToAsync($"{OpenRoute}?id={row.Id}");
+    private Task Open(ListRow? row) => row is null ? Task.CompletedTask : GoToAsync($"{row.Route ?? OpenRoute}?id={row.Id}");
 }
 
 /// <summary>Base para formularios de creación/edición. Recibe el parámetro "id" por navegación.</summary>

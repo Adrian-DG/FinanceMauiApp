@@ -428,7 +428,7 @@ public partial class MoreViewModel : BaseViewModel
         new("Ingresos y gastos fijos",
         [
             new("💰", "Ingresos recurrentes", "Salario, cobros fijos", Routes.Incomes),
-            new("🧾", "Gastos recurrentes", "Servicios, alquiler, colegio", Routes.Expenses),
+            new("🧾", "Gastos recurrentes", "Servicios, alquiler, colegio y suscripciones", Routes.Expenses),
             new("📺", "Suscripciones", "Netflix, Spotify, iCloud…", Routes.Subscriptions)
         ]),
         new("Lo que debo",

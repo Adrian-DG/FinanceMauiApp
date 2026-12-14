@@ -138,7 +138,17 @@ public abstract class RecurringListViewModel<T>(Database db) : ListViewModelBase
 
     protected virtual bool Include(T item) => true;
 
-    protected virtual string SummaryFor(decimal monthlyDop) => $"Equivalente mensual: {Money.Format(monthlyDop, Currency.DOP)}";
+    /// <summary>Equivalente mensual en DOP de los elementos activos.</summary>
+    protected static decimal MonthlyDop(IEnumerable<T> items) =>
+        items.Where(i => i.IsActive).Sum(i => Money.ToDop(RecurrenceCalculator.MonthlyEquivalent(i), i.Currency));
+
+    protected virtual string SummaryFor(IReadOnlyList<T> items) => $"Equivalente mensual: {Money.Format(MonthlyDop(items), Currency.DOP)}";
+
+    /// <summary>Ruta de edición propia de un elemento; null usa la de la lista.</summary>
+    protected virtual string? RouteFor(T item) => null;
+
+    /// <summary>Etiqueta extra para elementos activos sin otra etiqueta.</summary>
+    protected virtual string ExtraBadge(T item) => string.Empty;
 
     protected override async Task<IEnumerable<ListRow>> GetRowsAsync()
     {
@@ -146,8 +156,7 @@ public abstract class RecurringListViewModel<T>(Database db) : ListViewModelBase
         var accounts = (await db.GetAllAsync<SavingsAccount>()).ToDictionary(a => a.Id, a => a.Name);
         var cards = (await db.GetAllAsync<CreditCard>()).ToDictionary(c => c.Id, c => "💳 " + c);
         var categories = await db.GetCategoryNamesAsync();
-        var monthly = items.Where(i => i.IsActive).Sum(i => Money.ToDop(RecurrenceCalculator.MonthlyEquivalent(i), i.Currency));
-        Summary = SummaryFor(monthly);
+        Summary = SummaryFor(items);
         string PaidWith(T i) => i is RecurringExpense { CreditCardId: > 0 } e && cards.TryGetValue(e.CreditCardId, out var c)
             ? c : accounts.GetValueOrDefault(i.AccountId, "⚠ Sin cuenta");
         return items.OrderByDescending(i => i.IsActive).ThenBy(i => i.Name).Select(i => new ListRow
@@ -161,8 +170,9 @@ public abstract class RecurringListViewModel<T>(Database db) : ListViewModelBase
             }),
             Right = (i.IsVariable ? "≈ " : "") + Money.Format(i.Amount, i.Currency),
             RightDetail = i.Frequency == Frequency.SemiMonthly && i.SplitSemiMonthly ? "Mensual · " + Money.Format(i.PerOccurrence(), i.Currency) + " por quincena" : Options.FrequencyName(i.Frequency),
-            Badge = !i.IsActive ? "Inactivo" : i.IsVariable ? "Variable" : i.AutoConfirm ? "Automático" : string.Empty,
-            Tone = i.IsActive ? AmountTone : Tone.Neutral
+            Badge = !i.IsActive ? "Inactivo" : i.IsVariable ? "Variable" : ExtraBadge(i) is { Length: > 0 } extra ? extra : i.AutoConfirm ? "Automático" : string.Empty,
+            Tone = i.IsActive ? AmountTone : Tone.Neutral,
+            Route = RouteFor(i)
         });
     }
 
@@ -198,7 +208,18 @@ public class ExpensesViewModel(Database db) : RecurringListViewModel<RecurringEx
     protected override string OpenRoute => Routes.ExpenseEdit;
     protected override string NewRoute => Routes.ExpenseEdit;
     protected override Tone AmountTone => Tone.Negative;
-    protected override bool Include(RecurringExpense item) => !item.IsSubscription;
+
+    // Las suscripciones son gastos recurrentes: se listan y suman aquí, y se editan en su propio formulario.
+    protected override string? RouteFor(RecurringExpense item) => item.IsSubscription ? Routes.SubscriptionEdit : null;
+    protected override string ExtraBadge(RecurringExpense item) => item.IsSubscription ? "Suscripción" : string.Empty;
+
+    protected override string SummaryFor(IReadOnlyList<RecurringExpense> items)
+    {
+        var total = MonthlyDop(items);
+        var subs = MonthlyDop(items.Where(i => i.IsSubscription));
+        var text = $"Equivalente mensual: {Money.Format(total, Currency.DOP)}";
+        return subs > 0 ? $"{text}\nIncluye {Money.Format(subs, Currency.DOP)} en suscripciones" : text;
+    }
 
     public override Task LoadAsync()
     {
@@ -216,8 +237,11 @@ public class SubscriptionsViewModel(Database db) : RecurringListViewModel<Recurr
     protected override Tone AmountTone => Tone.Negative;
     protected override bool Include(RecurringExpense item) => item.IsSubscription;
 
-    protected override string SummaryFor(decimal monthlyDop) =>
-        $"{Money.Format(monthlyDop, Currency.DOP)} al mes · {Money.Format(monthlyDop * 12, Currency.DOP)} al año";
+    protected override string SummaryFor(IReadOnlyList<RecurringExpense> items)
+    {
+        var monthly = MonthlyDop(items);
+        return $"{Money.Format(monthly, Currency.DOP)} al mes · {Money.Format(monthly * 12, Currency.DOP)} al año";
+    }
 
     public override Task LoadAsync()
     {
