@@ -93,18 +93,17 @@ public record CardStatus(
 
 public static class CardCalculator
 {
-    /// <summary>Corte (ajustado) de un mes específico y su fecha límite de pago.</summary>
+    /// <summary>Corte de un mes (fijo, no se mueve) y su fecha límite de pago (corrida si cae fin de semana o feriado).</summary>
     public static CardCycle CycleFor(CreditCard card, int year, int month, BusinessCalendar cal)
     {
-        var cutoff = cal.Adjust(BusinessCalendar.DayInMonth(year, month, card.CutoffDay), card.CutoffAdjustment);
+        // El corte se mantiene en su día aunque sea fin de semana o feriado; solo el pago se corre.
+        var cutoff = BusinessCalendar.DayInMonth(year, month, card.CutoffDay);
         var payment = cal.Adjust(cutoff.AddDays(card.PaymentDueDays), card.PaymentAdjustment);
         return new CardCycle(cutoff, payment);
     }
 
     /// <summary>
-    /// Mes (día 1) del primer corte en o después de <paramref name="date"/>. El corte ajustado a día
-    /// laborable puede caer en otro mes (ej. día 31 → 1.º del mes siguiente, o día 1 → último del anterior),
-    /// así que se compara con la fecha ya ajustada en vez de suponer que cae en el mes de la fecha.
+    /// Mes (día 1) del primer corte en o después de <paramref name="date"/>.
     /// </summary>
     public static DateTime FirstCycleMonthOnOrAfter(CreditCard card, DateTime date, BusinessCalendar cal)
     {

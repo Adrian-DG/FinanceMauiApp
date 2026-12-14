@@ -52,6 +52,39 @@ public class CardPaymentExampleTests
     }
 
     [Fact]
+    public void Cutoff_StaysOnDay1_PaymentOnDay26MovesIfWeekend()
+    {
+        var card = Card();
+        // 01/02/2026 es domingo: el corte se queda ahí y el pago es el jueves 26/02.
+        var feb = CardCalculator.CycleFor(card, 2026, 2, Calendar);
+        Assert.Equal(new DateTime(2026, 2, 1), feb.Cutoff);
+        Assert.Equal(new DateTime(2026, 2, 26), feb.PaymentDue);
+        // 01/03/2026 es domingo: el 26/03 es jueves.
+        var mar = CardCalculator.CycleFor(card, 2026, 3, Calendar);
+        Assert.Equal(new DateTime(2026, 3, 1), mar.Cutoff);
+        Assert.Equal(new DateTime(2026, 3, 26), mar.PaymentDue);
+        // 26/04/2026 es domingo: el pago se corre al lunes 27/04; el corte sigue el 01/04.
+        var apr = CardCalculator.CycleFor(card, 2026, 4, Calendar);
+        Assert.Equal(new DateTime(2026, 4, 1), apr.Cutoff);
+        Assert.Equal(new DateTime(2026, 4, 27), apr.PaymentDue);
+    }
+
+    [Fact]
+    public void Case4_PaymentBetweenCutoffAndCurrent_CompletesCutoffAndReducesCurrent()
+    {
+        CardTransaction[] txs = [.. Base, Pay(15, 20_000)];
+        var st = CardCalculator.Status(Card(), txs, Calendar, Today);
+        Assert.Equal(CutoffPaymentState.Paid, st.Dop.CutoffState);
+        Assert.Equal(0, st.Dop.CutoffToShow);
+        Assert.Equal(0, st.Dop.PendingFromCutoff);
+        Assert.Equal(6_000, st.Dop.Current);
+        Assert.False(st.HasPendingStatement);
+        // Los 4,000 de más se descuentan de lo que se facturará en el próximo corte.
+        Assert.Equal(6_000, CardCalculator.PaymentForCycle(st.NextCycle, st, Currency.DOP, txs));
+        Assert.Null(CardCalculator.PaymentLimitError(st.Dop, 6_000));
+    }
+
+    [Fact]
     public void Case2_PartialPayment_KeepsCutoffAt16000WithIndicator()
     {
         var b = Dop(Pay(10, 6_000));

@@ -274,7 +274,9 @@ public class CreditCard : EntityBase
     public int CutoffDay { get; set; } = 15;
     /// <summary>Días después del corte para la fecha límite de pago.</summary>
     public int PaymentDueDays { get; set; } = 20;
+    /// <summary>Sin uso: el corte nunca se mueve (se conserva la columna por compatibilidad).</summary>
     public DateAdjustment CutoffAdjustment { get; set; } = DateAdjustment.NextBusinessDay;
+    /// <summary>Si la fecha de pago cae en fin de semana o feriado, se corre según esta regla.</summary>
     public DateAdjustment PaymentAdjustment { get; set; } = DateAdjustment.NextBusinessDay;
 
     public decimal LimitDop { get; set; }

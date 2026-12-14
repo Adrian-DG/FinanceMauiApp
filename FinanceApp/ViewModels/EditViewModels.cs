@@ -147,7 +147,6 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
     [ObservableProperty] public partial string LastFourDigits { get; set; } = string.Empty;
     [ObservableProperty] public partial string CutoffDay { get; set; } = "15";
     [ObservableProperty] public partial string PaymentDueDays { get; set; } = "20";
-    [ObservableProperty] public partial PickerOption? CutoffAdjustment { get; set; }
     [ObservableProperty] public partial PickerOption? PaymentAdjustment { get; set; }
     [ObservableProperty] public partial PickerOption? SelectedReminder { get; set; }
     [ObservableProperty] public partial string LimitDop { get; set; } = "0";
@@ -224,7 +223,6 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         LastFourDigits = _item.LastFourDigits ?? string.Empty;
         CutoffDay = _item.CutoffDay.ToString();
         PaymentDueDays = _item.PaymentDueDays.ToString();
-        CutoffAdjustment = Options.Find(Adjustments, (int)_item.CutoffAdjustment);
         PaymentAdjustment = Options.Find(Adjustments, (int)_item.PaymentAdjustment);
         SelectedReminder = Options.Find(Reminders, _item.ReminderDaysBefore);
         LimitDop = Parse.Text(_item.LimitDop);
@@ -249,7 +247,6 @@ public partial class CardEditViewModel(Database db, PlanningService planning) : 
         c.LastFourDigits = LastFourDigits.Trim();
         c.CutoffDay = Math.Clamp(Parse.Int(CutoffDay, 15), 1, 31);
         c.PaymentDueDays = Math.Clamp(Parse.Int(PaymentDueDays, 20), 0, 60);
-        c.CutoffAdjustment = (DateAdjustment)(CutoffAdjustment?.Value ?? 0);
         c.PaymentAdjustment = (DateAdjustment)(PaymentAdjustment?.Value ?? 0);
         c.ReminderDaysBefore = SelectedReminder?.Value ?? -1;
         c.LimitDop = Parse.Decimal(LimitDop);

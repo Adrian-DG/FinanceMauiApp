@@ -26,8 +26,6 @@
                     <Label Text="Fechas de corte y pago" Style="{StaticResource Strong}" />
                     <Label Text="Día de corte (1-31)" Style="{StaticResource FieldLabel}" />
                     <Entry views:FieldError.Name="CutoffDay" Text="{Binding CutoffDay}" Keyboard="Numeric" />
-                    <Label Text="Si el corte cae en fin de semana o feriado" Style="{StaticResource FieldLabel}" />
-                    <Picker views:FieldError.Name="CutoffAdjustment" Title="Ajuste del corte" ItemsSource="{Binding Adjustments}" ItemDisplayBinding="{Binding Name, x:DataType=models:PickerOption}" SelectedItem="{Binding CutoffAdjustment}" />
                     <Label Text="Días para pagar después del corte" Style="{StaticResource FieldLabel}" />
                     <Entry views:FieldError.Name="PaymentDueDays" Text="{Binding PaymentDueDays}" Keyboard="Numeric" />
                     <Label Text="Si el pago cae en fin de semana o feriado" Style="{StaticResource FieldLabel}" />

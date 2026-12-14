@@ -6,7 +6,7 @@ namespace FinanceApp.Tests;
 /// <summary>
 /// Saldo actual y saldo al corte de una tarjeta con consumos y pagos antes y después del corte.
 /// Tarjeta que corta el día 10 y vence 20 días después: corte 10/12/2026 → pago 30/12/2026;
-/// próximo corte 11/01/2027 (el 10 es domingo) → pago 01/02/2027 (el 31 es domingo).
+/// próximo corte 10/01/2027 (domingo: el corte no se mueve) → pago 30/01/2027 (sábado) → lunes 01/02/2027.
 /// </summary>
 public class CardBalanceTests
 {
@@ -33,7 +33,7 @@ public class CardBalanceTests
         var st = Status();
         Assert.Equal(LastCutoff, st.LastCycle.Cutoff);
         Assert.Equal(new DateTime(2026, 12, 30), st.LastCycle.PaymentDue);
-        Assert.Equal(new DateTime(2027, 1, 11), st.NextCycle.Cutoff);
+        Assert.Equal(new DateTime(2027, 1, 10), st.NextCycle.Cutoff);
         Assert.Equal(new DateTime(2027, 2, 1), st.NextCycle.PaymentDue);
     }
 
@@ -219,49 +219,61 @@ public class CardBalanceTests
         Assert.Equal(10, st.Usd.Current);
     }
 
-    // ------------------------------------------------------------ Cortes ajustados que cambian de mes
+    // ------------------------------------------------------------ El corte no se mueve; el pago sí
 
     [Fact]
-    public void Cycles_CutoffMovedIntoNextMonth_IsNotYetTheLastCutoff()
+    public void Cutoff_OnWeekend_DoesNotMove_OnlyPaymentDoes()
     {
-        // Corte día 31 al siguiente día laborable: el 31/01/2026 es sábado → corte el lunes 02/02/2026.
-        var card = new CreditCard { CutoffDay = 31, PaymentDueDays = 20, CutoffAdjustment = DateAdjustment.NextBusinessDay };
+        // Corte día 31: el 31/01/2026 es sábado y se mantiene. Pago a 21 días: 21/02 (sábado) → lunes 23/02.
+        var card = new CreditCard { CutoffDay = 31, PaymentDueDays = 21 };
         var (last, next) = CardCalculator.Cycles(card, new DateTime(2026, 2, 1), Calendar);
-        Assert.Equal(new DateTime(2025, 12, 31), last.Cutoff);
-        Assert.Equal(new DateTime(2026, 2, 2), next.Cutoff);
+        Assert.Equal(new DateTime(2026, 1, 31), last.Cutoff);
+        Assert.Equal(new DateTime(2026, 2, 23), last.PaymentDue);
+        Assert.Equal(new DateTime(2026, 2, 28), next.Cutoff); // febrero: último día del mes
     }
 
     [Fact]
-    public void Cycles_CutoffMovedIntoPreviousMonth_IsAlreadyTheLastCutoff()
+    public void Cutoff_IgnoresStoredCutoffAdjustment()
     {
-        // Corte día 1 al día laborable anterior: el 01/02/2026 es domingo → corte el viernes 30/01/2026.
+        // Tarjetas guardadas antes con "ajuste del corte": el corte se queda en su día.
         var card = new CreditCard { CutoffDay = 1, PaymentDueDays = 20, CutoffAdjustment = DateAdjustment.PreviousBusinessDay };
         var (last, next) = CardCalculator.Cycles(card, new DateTime(2026, 1, 31), Calendar);
-        Assert.Equal(new DateTime(2026, 1, 30), last.Cutoff);
-        Assert.Equal(new DateTime(2026, 2, 27), next.Cutoff); // 01/03/2026 es domingo
-        Assert.True(last.Cutoff <= new DateTime(2026, 1, 31) && next.Cutoff > new DateTime(2026, 1, 31));
+        Assert.Equal(new DateTime(2026, 1, 1), last.Cutoff);
+        Assert.Equal(new DateTime(2026, 2, 1), next.Cutoff); // domingo, no se corre al viernes 30/01
     }
 
     [Fact]
-    public void PaymentDueFor_ChargeAfterAdjustedCutoff_GoesToFollowingCycle()
+    public void Cutoff_OnHoliday_DoesNotMove()
     {
-        var card = new CreditCard { CutoffDay = 1, PaymentDueDays = 20, CutoffAdjustment = DateAdjustment.PreviousBusinessDay };
-        // Consumo del 31/01/2026: después del corte del 30/01 → se factura el 27/02 y se paga el 19/03.
-        Assert.Equal(new DateTime(2026, 3, 19), CardCalculator.PaymentDueFor(card, new DateTime(2026, 1, 31), Calendar));
+        var cal = new BusinessCalendar([new Holiday { Date = new DateTime(2026, 12, 10) }]);
+        var st = CardCalculator.Status(Card(), [Charge(12, 10, 500)], cal, Today);
+        Assert.Equal(LastCutoff, st.LastCycle.Cutoff);
+        Assert.Equal(500, st.Dop.AtCutoff);
+    }
+
+    [Fact]
+    public void PaymentDueFor_UsesTheFixedCutoff()
+    {
+        var card = new CreditCard { CutoffDay = 1, PaymentDueDays = 20 };
+        // Consumo del 31/01/2026 → corte del 01/02 (domingo) → pago 21/02 (sábado) → lunes 23/02.
+        Assert.Equal(new DateTime(2026, 2, 23), CardCalculator.PaymentDueFor(card, new DateTime(2026, 1, 31), Calendar));
+        // Consumo del mismo día del corte: entra en ese corte.
+        Assert.Equal(new DateTime(2026, 2, 23), CardCalculator.PaymentDueFor(card, new DateTime(2026, 2, 1), Calendar));
     }
 
     [Fact]
     public void Cycles_AreConsistentEveryDayOfTheYear()
     {
-        foreach (var (day, adj) in new[] { (1, DateAdjustment.PreviousBusinessDay), (31, DateAdjustment.NextBusinessDay), (15, DateAdjustment.NextBusinessDay), (30, DateAdjustment.PreviousBusinessDay) })
+        foreach (var day in new[] { 1, 15, 28, 30, 31 })
         {
-            var card = new CreditCard { CutoffDay = day, PaymentDueDays = 20, CutoffAdjustment = adj };
+            var card = new CreditCard { CutoffDay = day, PaymentDueDays = 20 };
             for (var d = new DateTime(2026, 1, 1); d < new DateTime(2027, 1, 1); d = d.AddDays(1))
             {
                 var (last, next) = CardCalculator.Cycles(card, d, Calendar);
                 Assert.True(last.Cutoff <= d, $"día {day}: último corte {last.Cutoff:d} > {d:d}");
                 Assert.True(next.Cutoff > d, $"día {day}: próximo corte {next.Cutoff:d} ≤ {d:d}");
-                Assert.True((next.Cutoff - last.Cutoff).Days is >= 25 and <= 35);
+                Assert.Equal(Math.Min(day, DateTime.DaysInMonth(last.Cutoff.Year, last.Cutoff.Month)), last.Cutoff.Day);
+                Assert.True(last.PaymentDue.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday));
             }
         }
     }
