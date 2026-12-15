@@ -335,6 +335,10 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
     [ObservableProperty] public partial string Charges { get; set; } = string.Empty;
     [ObservableProperty] public partial string ChargesNote { get; set; } = string.Empty;
     [ObservableProperty] public partial string TableNote { get; set; } = string.Empty;
+    /// <summary>Saldo + intereses acumulados a hoy (lo que muestra el banco como "monto pendiente").</summary>
+    [ObservableProperty] public partial string PayoffToday { get; set; } = string.Empty;
+    [ObservableProperty] public partial string PayoffNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool HasPayoff { get; set; }
 
     public void ApplyQueryAttributes(IDictionary<string, object> query) =>
         _id =query.TryGetValue("id", out var v) && int.TryParse(v?.ToString(), out var id) ? id : 0;
@@ -364,6 +368,15 @@ public partial class LoanDetailViewModel(Database db, PlanningService planning) 
         var balance = LoanCalculator.CurrentBalance(schedule, loan);
         Balance = Money.Format(balance, c);
         var next = schedule.FirstOrDefault(r => !r.IsPaid);
+        var (accrued, days, from) = LoanCalculator.AccruedInterest(loan, schedule, DateTime.Today);
+        HasPayoff = balance > 0;
+        PayoffToday = Money.Format(balance + accrued, c);
+        var daily = Math.Round(balance * (next?.AnnualRate ?? loan.AnnualRate) / 100m / 360m, 2);
+        PayoffNote = !HasPayoff ? string.Empty
+            : $"Monto para saldar hoy = saldo {Money.Format(balance, c)} + intereses de {days} día{(days == 1 ? "" : "s")} desde el {Money.Date(from)} "
+              + $"({Money.Format(accrued, c)}). Sube unos {Money.Format(daily, c)} por día hasta la próxima cuota, que paga esos intereses completos."
+              + (next is not null && next.Date.Date < DateTime.Today ? " ⚠ Hay una cuota vencida: el banco puede cobrar además un cargo por mora." : string.Empty)
+              + (loan.InterestMethod == LoanInterestMethod.ActualDays360 ? string.Empty : " (Estimado: el préstamo no usa días reales / 360.)");
         NextPayment = next is null ? "Préstamo saldado" : $"{Money.Date(next.Date)} (cuota {next.Number} de {schedule.Count})";
         CanPrepay = next is not null && balance > 0;
         var account = await db.GetAsync<SavingsAccount>(loan.AccountId);

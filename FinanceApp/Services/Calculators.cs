@@ -681,6 +681,29 @@ public static class LoanCalculator
         return result;
     }
 
+    /// <summary>
+    /// Intereses acumulados desde la última cuota pagada (o el desembolso) hasta <paramref name="asOf"/>, sobre el saldo
+    /// pendiente: saldo × tasa × días / 360. Es lo que el banco suma al capital en el "monto para saldar"; la próxima
+    /// cuota los paga completos. Con <see cref="LoanInterestMethod.ActualDays360"/> se cuenta desde la fecha de pago sin
+    /// ajustar, como el banco; con el otro método es una estimación.
+    /// </summary>
+    public static (decimal Interest, int Days, DateTime From) AccruedInterest(Loan loan, List<AmortizationRow> schedule, DateTime asOf)
+    {
+        var balance = CurrentBalance(schedule, loan);
+        var lastPaid = schedule.LastOrDefault(r => r.IsPaid && !r.IsPayoff);
+        var from = lastPaid is null ? loan.StartDate.Date
+            : loan.InterestMethod == LoanInterestMethod.ActualDays360 ? NominalDates(loan).ElementAt(lastPaid.Number - 1)
+            : lastPaid.Date.Date;
+        var days = Math.Max(0, (asOf.Date - from).Days);
+        if (balance <= 0 || days == 0) return (0, days, from);
+        var annual = schedule.FirstOrDefault(r => !r.IsPaid)?.AnnualRate ?? loan.AnnualRate;
+        return (Math.Round(balance * annual / 100m * days / 360m, 2, MidpointRounding.AwayFromZero), days, from);
+    }
+
+    /// <summary>Monto para saldar el préstamo en <paramref name="asOf"/>: saldo pendiente + intereses acumulados.</summary>
+    public static decimal PayoffAmount(Loan loan, List<AmortizationRow> schedule, DateTime asOf) =>
+        CurrentBalance(schedule, loan) + AccruedInterest(loan, schedule, asOf).Interest;
+
     /// <summary>Balance pendiente: capital original menos el capital de las cuotas pagadas y los abonos realizados.</summary>
     public static decimal CurrentBalance(List<AmortizationRow> schedule, Loan loan) =>
         Math.Max(0, loan.Principal - schedule.Where(r => r.IsPaid).Sum(r => r.Principal) - schedule.Sum(r => r.ExtraPrincipal));

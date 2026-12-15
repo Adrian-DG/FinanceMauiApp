@@ -123,4 +123,25 @@ public class BankActualDaysTests
         Assert.Equal(451_113.44m, result.BalanceAfter(9));
         Assert.Equal(269_795.99m, result.Rows.Sum(r => r.InterestPaid));
     }
+
+    // Estado de cuenta del 15/12/2026, con la cuota 9 pagada: "monto pendiente" RD$452,025.69.
+    [Fact]
+    public void PayoffAmount_FourDaysAfterInstallment9_MatchesBankApp()
+    {
+        var loan = BankLoan(9);
+        var schedule = LoanCalculator.Schedule(loan, Calendar);
+        var (interest, days, from) = LoanCalculator.AccruedInterest(loan, schedule, new DateTime(2026, 12, 15));
+        Assert.Equal(new DateTime(2026, 12, 11), from);
+        Assert.Equal(4, days);
+        Assert.Equal(912.25m, interest);
+        Assert.Equal(452_025.69m, LoanCalculator.PayoffAmount(loan, schedule, new DateTime(2026, 12, 15)));
+    }
+
+    [Fact]
+    public void AccruedInterest_OnNextDueDate_EqualsInstallmentInterest()
+    {
+        var loan = BankLoan(9);
+        var schedule = LoanCalculator.Schedule(loan, Calendar);
+        Assert.Equal(7_069.95m, LoanCalculator.AccruedInterest(loan, schedule, new DateTime(2027, 1, 11)).Interest);
+    }
 }
